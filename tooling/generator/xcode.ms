@@ -1,4 +1,4 @@
-import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, StatusBar, StatusBarStyle } from "./description";
+import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle } from "./description";
 import { GeneratedFile } from "./gradle";
 import { join } from "std/fs/path";
 import { isDir } from "std/fs";
@@ -34,7 +34,7 @@ function buildSettings(target: Target): string {
 	};
 	const signing = target.developmentTeam == "" ? "CODE_SIGNING_ALLOWED = NO; " :
 		"CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = " + quote(target.developmentTeam) + "; ";
-	const infoPlist = target.infoPlist.length == 0 && target.urlSchemes.length == 0 ? "" : "INFOPLIST_FILE = " + quote(infoPlistFile(target)) + "; ";
+	const infoPlist = plistEntries(target).length == 0 && target.urlSchemes.length == 0 ? "" : "INFOPLIST_FILE = " + quote(infoPlistFile(target)) + "; ";
 	return platform + signing + infoPlist + "ENABLE_USER_SCRIPT_SANDBOXING = NO; " +
 		"GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = " + quote(target.name) + "; " +
 		"PRODUCT_BUNDLE_IDENTIFIER = " + quote(target.bundleId) + "; " +
@@ -67,11 +67,21 @@ function xmlText(value: string): string {
 	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+// ProMotion iPhones cap a display link at 60 Hz without this key (Apple's CADisplayLink documentation).
+const iosDefaultPlist: InfoPlistEntry = plistBoolean("CADisableMinimumFrameDurationOnPhone", true);
+
+function plistEntries(target: Target): Vec<InfoPlistEntry> {
+	let entries: Vec<InfoPlistEntry> = [...target.infoPlist];
+	if (target.platform == Platform.Ios && !target.infoPlist.some((e) => e.key == iosDefaultPlist.key)) entries.push(iosDefaultPlist);
+	return entries;
+}
+
 // Xcode merges INFOPLIST_FILE with the keys GENERATE_INFOPLIST_FILE writes; INFOPLIST_KEY_* covers a fixed set only.
 export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 	let files: Vec<GeneratedFile> = [];
 	for (const target of graph.targets) {
-		if (target.infoPlist.length == 0 && target.urlSchemes.length == 0) continue;
+		const entries = plistEntries(target);
+		if (entries.length == 0 && target.urlSchemes.length == 0) continue;
 		let body = "";
 		let keys: Vec<string> = [];
 		if (target.urlSchemes.length > 0) {
@@ -83,7 +93,7 @@ export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 				"\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n" + schemes + "\t\t\t</array>\n" +
 				"\t\t</dict>\n\t</array>\n";
 		}
-		for (const entry of target.infoPlist) {
+		for (const entry of entries) {
 			if (entry.key == "" || keys.includes(entry.key)) {
 				return Result.err("target '" + target.name + "' sets Info.plist key '" + entry.key + "' " + (entry.key == "" ? "with no name" : "twice"));
 			}

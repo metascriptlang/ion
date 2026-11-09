@@ -167,6 +167,15 @@ for (const id of ["Mobile", "dev.1ion.Mobile", "dev..Mobile", "dev.ion-x.Mobile"
 		"Android target 'Mobile' has invalid applicationId '" + id + "'",
 	);
 }
+function renderedPaths(project: Project): Vec<string> {
+	let paths: Vec<string> = [];
+	const graph = resolve(project);
+	if (!graph.ok) return paths;
+	const rendered = renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+	if (rendered.ok) for (const generated of rendered.value) paths.push(generated.path);
+	return paths;
+}
+
 function mixedProject(): void {
 	const graph = resolve({ name: "Mobile", targets: [app, Target.iosApp("Tablet", "main.ms")], plugins: [bundlePrefix("dev.ion")] });
 	if (!graph.ok) {
@@ -184,7 +193,10 @@ function mixedProject(): void {
 		check(paths.includes(expected), "the mixed project writes " + expected);
 	}
 	check(!file(rendered.value, "Mobile.xcodeproj/project.pbxproj").includes("Android"), "the Xcode project leaves the Android target out");
-	check(!paths.includes("Tablet-Info.plist"), "a target without Info.plist keys writes no plist");
+	check(file(rendered.value, "Tablet-Info.plist").includes("<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<true/>"),
+		"an iOS target lifts ProMotion's 60 Hz cap without listing the key");
+	const desk = renderedPaths({ name: "Desk", targets: [Target.app("Desk", "main.ms")], plugins: [bundlePrefix("dev.ion")] });
+	check(desk.includes("Desk.xcodeproj/project.pbxproj") && !desk.includes("Desk-Info.plist"), "a macOS target without Info.plist keys writes no plist");
 }
 
 function infoPlistKeys(): void {
@@ -203,6 +215,14 @@ function infoPlistKeys(): void {
 	check(plist.includes("<key>UIFileSharingEnabled</key>\n\t<true/>"), "a boolean key is written as <true/>");
 	check(plist.includes("<string>Scan &lt;codes&gt; &amp; more</string>"), "a string value is escaped");
 	check(file(rendered.value, "Mobile.xcodeproj/project.pbxproj").includes("INFOPLIST_FILE = \"Tablet-Info.plist\"; "), "the target names its plist");
+	const optOut = resolve({ name: "Mobile", targets: [{ ...tablet, infoPlist: [plistBoolean("CADisableMinimumFrameDurationOnPhone", false)] }], plugins: [bundlePrefix("dev.ion")] });
+	if (!optOut.ok) {
+		check(false, "an opted-out target resolves: " + optOut.error);
+		return;
+	}
+	const optOutRendered = renderProjects(optOut.value, "/source", "/msc", "tooling/generator");
+	check(optOutRendered.ok && file(optOutRendered.value, "Tablet-Info.plist").endsWith("<key>CADisableMinimumFrameDurationOnPhone</key>\n\t<false/>\n</dict>\n</plist>\n"),
+		"an app's own CADisableMinimumFrameDurationOnPhone replaces the default");
 	const twice = resolve({ name: "Mobile", targets: [{ ...tablet, infoPlist: [plistBoolean("A", true), plistBoolean("A", false)] }], plugins: [bundlePrefix("dev.ion")] });
 	if (!twice.ok) {
 		check(false, "a duplicate key resolves: " + twice.error);
