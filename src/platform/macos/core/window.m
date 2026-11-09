@@ -154,6 +154,7 @@ void ionCloseWindow(IonWindowId winId) {
     teardownWindow(st);
     free(st);
     slot->platformState = NULL;
+    slot->closed = 1;
     ion_wevt_push(winId, ION_EVT_DESTROYED);
 
     if (isMain) syncMainGlobals(NULL);

@@ -25,6 +25,7 @@ IonWindowId ion_registry_alloc(const char *label) {
     memcpy(slot->label, label, len);
     slot->label[len] = '\0';
     slot->platformState = NULL;
+    slot->closed = 0;
     return (IonWindowId)free_idx;
 }
 
@@ -72,7 +73,9 @@ IonWindowId ion_registry_next(IonWindowId prev) {
 // Cross-platform public bridge functions — thin wrappers over the
 // internal lower_snake_case helpers so MS-side FFI can use camelCase.
 IonWindowId ionFindWindow(const char *label) {
-    return ion_registry_find(label);
+    IonWindowId id = ion_registry_find(label);
+    IonWindowSlot *slot = ion_registry_get(id);
+    return slot && !slot->closed ? id : ION_WINDOW_INVALID;
 }
 
 // Note: msString is defined in runtime/core/string.h via bridge.h, so this

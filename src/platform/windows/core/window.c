@@ -130,6 +130,7 @@ static void destroyed(IonWinWindow *w) {
     ionWebView2CloseWindow(w->id);
     ionCompDetach(w);
     ion_frame_window_close(w->id);
+    ion_registry_get(w->id)->closed = 1;
     ion_wevt_push(w->id, ION_EVT_DESTROYED);
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
     w->hwnd = NULL;

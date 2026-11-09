@@ -29,6 +29,7 @@ typedef struct {
     int          active;                 // 0 = free slot, 1 = in use
     char         label[ION_LABEL_MAX];   // NUL-terminated; "" when free
     void        *platformState;          // opaque → platform-specific struct
+    int          closed;                 // DESTROYED queued; the slot waits for the loop to read it
 } IonWindowSlot;
 
 // Allocate a slot for `label`. Returns ION_WINDOW_INVALID if:

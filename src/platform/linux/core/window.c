@@ -224,6 +224,7 @@ void ionCloseWindow(IonWindowId winId) {
     gtk_window_destroy(GTK_WINDOW(st->window));
     free(st);
     slot->platformState = NULL;
+    slot->closed = 1;
     ion_wevt_push(winId, ION_EVT_DESTROYED);
     refreshMainWindow();
 }
