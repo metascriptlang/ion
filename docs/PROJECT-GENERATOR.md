@@ -249,7 +249,10 @@ is dropped): `infoPlist: [plistBoolean("UIFileSharingEnabled", true)]`, or
 `plistString(key, value)`. They go to `<target>-Info.plist` beside the project,
 named by `INFOPLIST_FILE`, which Xcode merges with the keys it generates.
 Tuist's `.extendingDefault(with:)` takes the same key list but writes its own
-defaults into that file too. A key set twice is refused.
+defaults into that file too. A key set twice is refused. Every iOS target also
+gets `CADisableMinimumFrameDurationOnPhone = true`, without which a ProMotion
+iPhone caps display-link animation at 60 Hz; an app's own entry for that key
+(`plistBoolean("CADisableMinimumFrameDurationOnPhone", false)`) replaces it.
 
 `Target.urlSchemes` (`["neonnav"]`) lets the app open `neonnav://…` links, as
 Expo's `scheme` does: one `CFBundleURLTypes` entry named by the bundle id on
