@@ -26,6 +26,7 @@ enum {
     ION_EVT_BLURRED         = 4,
     ION_EVT_RESIZED         = 5,
     ION_EVT_MOVED           = 6,
+    ION_EVT_DESTROYING      = 7,
 };
 
 // Push a (windowId, eventType) pair onto the queue. Drops silently if the

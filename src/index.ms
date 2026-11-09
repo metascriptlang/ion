@@ -36,7 +36,7 @@ export {
 	setOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	WindowEventCloseRequested, WindowEventDestroyed,
 	WindowEventFocused, WindowEventBlurred,
-	WindowEventResized, WindowEventMoved,
+	WindowEventResized, WindowEventMoved, WindowEventDestroying,
 } from "./windowManager";
 export { openFile, messageBox, MessageStyle } from "./dialog";
 export { share } from "./share";

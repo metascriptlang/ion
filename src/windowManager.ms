@@ -46,6 +46,7 @@ export const WindowEventFocused:        int32 = 3 as int32;
 export const WindowEventBlurred:        int32 = 4 as int32;
 export const WindowEventResized:        int32 = 5 as int32;
 export const WindowEventMoved:          int32 = 6 as int32;
+export const WindowEventDestroying:     int32 = 7 as int32;
 
 // ---- Types ----------------------------------------------------------------
 
@@ -152,7 +153,14 @@ export function createWindow(label: string, options: WindowOptions): Window | nu
     return { id, label } as Window | null;
 }
 
+const _destroying: int32[] = [];
+
 export function closeWindow(win: Window): void {
+    if (_destroying.includes(win.id) || ionFindWindow(win.label) !== win.id) return;
+    _destroying.push(win.id);
+    const n = _windowEventHandlers.length;
+    for (let i = 0; i < n; i++) _windowEventHandlers[i](win.label, WindowEventDestroying);
+    _destroying.pop();
     ionCloseWindow(win.id);
 }
 
