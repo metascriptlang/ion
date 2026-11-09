@@ -136,7 +136,7 @@ static DWORD WINAPI vsyncThread(void *arg) {
             s_waitCompositorClock(0, NULL, INFINITE);
         }
         QueryPerformanceCounter(&t);
-        InterlockedExchange64(&s_tickCounter, t.QuadPart);
+        InterlockedExchange64(&s_tickCounter, t.QuadPart + (LONG64)(s_periodMs * (double)s_freq.QuadPart / 1000.0));
         SetEvent(s_tick);
         // gpui vsync.rs:40-57: a failed or sub-millisecond wait means the monitor sleeps or
         // went away; sleep one period so the thread never spins.

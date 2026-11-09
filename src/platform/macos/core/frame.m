@@ -9,6 +9,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include "../../common/frameClock.h"
 #include "../../common/windowRegistry.h"
+#include "runtime/core/datetime.h"
 
 #include <stdatomic.h>
 
@@ -24,7 +25,7 @@ static double         s_tickMs;
 
 @implementation IonFrameTarget
 - (void)tick:(CADisplayLink *)link {
-    s_tickMs = link.timestamp * 1000.0;
+    s_tickMs = msTimeMonotonic() + (link.targetTimestamp - CACurrentMediaTime()) * 1000.0;
     if (atomic_exchange(&s_tickPending, 1)) return;
     if (s_driver.window.inLiveResize) ionMacModalPump();
     ionMacNudge();
