@@ -161,8 +161,10 @@ that follow from X11:
   covers what is behind it whatever its alpha.
 - **Input is meant to reach GTK**: neither Ion's child nor Void's selects events, so X propagates
   pointer and key events to the toplevel. Not run yet: no probe sends input through the area.
-- **Destroy Void's view before closing the window**: closing destroys the XID and Void's child
-  with it, so a later `viewDestroy` acts on a dead window over Void's own X connection.
+- **Destroy Void's view on `WindowEventDestroying`**: closing destroys the XID and Void's child
+  with it, so a later `viewDestroy` acts on a dead window over Void's own X connection. Every
+  close goes through `closeWindow`, which gives the handlers `WindowEventDestroying` while the
+  window and its XID still exist (Win32's `WM_DESTROY`); `WindowEventDestroyed` follows.
 
 Measured 2026-11-05 by `test/linux/contentXid.sh` (Ion's Linux C linked without MetaScript, run
 under Xvfb on rtx); results in `TODO.md`. In that run GDK's process-wide X error handler is
