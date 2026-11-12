@@ -1,6 +1,8 @@
 // Bundle metadata.
 
 import { ionResourcePath, ionReadAsset, ionAssetStatus } from "./platform/bridge.h";
+import { Buffer } from "std/core/buffer";
+import { rawBuffer } from "std/core/buffer/bytes";
 import { readFileBytes } from "std/fs";
 import { join } from "std/fs/path";
 
@@ -32,13 +34,13 @@ export function resourcePath(): string {
 //
 // On Android the file stays inside the APK, so `resourcePath()` ("/android_asset") is no path to
 // open; read through this instead.
-export function readResource(path: string): Result<uint8[], string> {
+export function readResource(path: string): Result<Buffer, string> {
 	when (android) {
 		const bytes = ionReadAsset(path);
 		const status = ionAssetStatus();
 		if (status < 0) return Result.err("no Android AssetManager: build the app through ion generate");
 		if (status == 0) return Result.err("no asset " + path);
-		return Result.ok(bytes.asBytes().slice(0));
+		return Result.ok(rawBuffer(bytes));
 	} else {
 		const root = resourcePath();
 		if (root === "") return Result.err("no resource directory: the app runs unbundled");
