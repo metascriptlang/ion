@@ -101,37 +101,67 @@ EXEC_NAME="$(basename "$BINARY")"
 cp "$BINARY" "$MACOS/$EXEC_NAME"
 chmod +x "$MACOS/$EXEC_NAME"
 
-# Bundle non-system dylib dependencies into Frameworks/, rewrite install_name
-# so the binary loads from @rpath = ../Frameworks. Without this, the .app
-# crashes on any machine that doesn't have Homebrew (or has a different
-# version) installed.
-EXT_DYLIBS=$(otool -L "$MACOS/$EXEC_NAME" \
-  | tail -n +2 \
-  | awk '{print $1}' \
-  | grep -E "^/opt/homebrew|^/usr/local|^/opt/local" || true)
+# Bundle every dylib the binary loads from outside the OS (/usr/lib, /System) into Frameworks/,
+# with the dylibs those load in turn, and point each reference at @rpath, which ion links as
+# @executable_path/../Frameworks. An SDK may sit anywhere (SDL3_PREFIX in src/ipc.ms), so no
+# prefix is trusted to exist on the user's Mac. A dependency missing here stops the build.
+image_deps() {
+  local id
+  id=$(otool -D "$1" | tail -n +2)
+  otool -L "$1" | tail -n +2 | awk '{print $1}' \
+    | grep -v -E '^(/usr/lib/|/System/|@executable_path/|@loader_path/)' \
+    | grep -v -x -F "${id:-@none}" || true
+}
 
-if [[ -n "$EXT_DYLIBS" ]]; then
-  mkdir -p "$FRAMEWORKS"
-  while IFS= read -r DYLIB; do
-    [[ -z "$DYLIB" || ! -f "$DYLIB" ]] && continue
-    NAME="$(basename "$DYLIB")"
-    # Resolve symlinks so we copy the real binary, not the symlink.
-    REAL=$(readlink -f "$DYLIB" 2>/dev/null || readlink "$DYLIB" || echo "$DYLIB")
-    [[ ! -f "$REAL" ]] && REAL="$DYLIB"
-    cp "$REAL" "$FRAMEWORKS/$NAME"
-    chmod u+w "$FRAMEWORKS/$NAME"
-    install_name_tool -id "@rpath/$NAME" "$FRAMEWORKS/$NAME" 2>/dev/null
-    install_name_tool -change "$DYLIB" "@rpath/$NAME" "$MACOS/$EXEC_NAME" 2>/dev/null
-    echo "  bundled: $NAME"
-  done <<< "$EXT_DYLIBS"
-  # Strip dev-host rpaths so the binary doesn't look at Homebrew/local paths
-  # at runtime. ion already links @executable_path/../Frameworks, so dyld
-  # finds the bundled dylib via that rpath.
-  for OLD_RPATH in $(otool -l "$MACOS/$EXEC_NAME" | awk '/LC_RPATH/{f=1} f && /path /{print $2; f=0}' | grep -E "^/opt/homebrew|^/usr/local|^/opt/local"); do
-    install_name_tool -delete_rpath "$OLD_RPATH" "$MACOS/$EXEC_NAME" 2>/dev/null && \
-      echo "  stripped rpath: $OLD_RPATH"
+image_rpaths() {
+  otool -l "$1" | awk '/LC_RPATH/{f=1} f && / path /{print $2; f=0}'
+}
+
+resolve_dep() {
+  local dep=$1 image rpath
+  shift
+  if [[ "$dep" != @rpath/* ]]; then
+    [[ -f "$dep" ]] && echo "$dep"
+    return 0
+  fi
+  for image in "$@"; do
+    for rpath in $(image_rpaths "$image" | grep -v '^@'); do
+      [[ -f "$rpath/${dep#@rpath/}" ]] && { echo "$rpath/${dep#@rpath/}"; return 0; }
+    done
   done
-fi
+  return 0
+}
+
+bundle_deps() {
+  local image=$1 dep name found
+  while IFS= read -r dep; do
+    [[ -z "$dep" ]] && continue
+    name=$(basename "$dep")
+    if [[ ! -f "$FRAMEWORKS/$name" ]]; then
+      found=$(resolve_dep "$dep" "$image" "$MACOS/$EXEC_NAME")
+      if [[ -z "$found" ]]; then
+        echo "error: $(basename "$image") loads $dep, which is not on this Mac, so it cannot be bundled" >&2
+        exit 1
+      fi
+      mkdir -p "$FRAMEWORKS"
+      cp "$(readlink -f "$found")" "$FRAMEWORKS/$name"
+      chmod u+w "$FRAMEWORKS/$name"
+      install_name_tool -id "@rpath/$name" "$FRAMEWORKS/$name" 2>/dev/null
+      echo "  bundled: $name ($found)"
+      bundle_deps "$FRAMEWORKS/$name"
+    fi
+    [[ "$dep" == "@rpath/$name" ]] || install_name_tool -change "$dep" "@rpath/$name" "$image" 2>/dev/null
+  done <<< "$(image_deps "$image")"
+}
+
+bundle_deps "$MACOS/$EXEC_NAME"
+for IMAGE in "$MACOS/$EXEC_NAME" "$FRAMEWORKS"/*.dylib; do
+  [[ -f "$IMAGE" ]] || continue
+  for OLD_RPATH in $(image_rpaths "$IMAGE" | grep -v '^@'); do
+    install_name_tool -delete_rpath "$OLD_RPATH" "$IMAGE" 2>/dev/null
+    echo "  stripped rpath: $OLD_RPATH ($(basename "$IMAGE"))"
+  done
+done
 
 # Bundle icon if provided.
 ICON_ENTRY=""
