@@ -18,8 +18,11 @@
 // the main run loop without one. Each of them, every other thread, and an SDL event watch call
 // ionMacNudge.
 //
-// A live resize runs AppKit's tracking loop inside step 4's SDL pump until mouse-up; ionMacModalPump
-// runs msc, the records and the frame due there instead.
+// A live resize, a menu's tracking and a modal panel run AppKit's own loop in a mode other than the
+// default, inside step 4's wait or pump; ionMacModalPump runs msc, the records and the frame due
+// there instead, from a run loop source and timer in the common modes, as tao wakes its loop.
+// A loop that MS code opens (messageBox, openFile) is left alone, as tao delivers nothing while
+// its handler runs (app_state.rs wakeup, in_callback).
 //
 // A title-bar close pushes close-requested and leaves the window to the app (ionCloseWindow).
 // Cmd+Q, the Quit item and a quit Apple Event → return 7, the app's call; SIGINT, SIGTERM and
@@ -37,6 +40,7 @@
 #include "runtime/promise/dispatch.h"
 
 #include <errno.h>
+#include <float.h>
 #include <string.h>
 #include <pthread.h>
 #include <signal.h>
@@ -52,6 +56,8 @@ static atomic_int  s_signalled;
 static atomic_int  s_wakePending;
 static int         s_wakeTaken;
 static atomic_int  s_nudgePending;
+static CFRunLoopSourceRef _Atomic s_modalSource;
+static CFRunLoopTimerRef s_modalTimer;
 
 static atomic_int      s_mscReady;
 static int             s_mscTimed;
@@ -92,6 +98,11 @@ static void postNudge(void) {
 }
 
 void ionMacNudge(void) {
+    CFRunLoopSourceRef source = atomic_load(&s_modalSource);
+    if (source != NULL) {
+        CFRunLoopSourceSignal(source);
+        CFRunLoopWakeUp(CFRunLoopGetMain());
+    }
     if (atomic_exchange(&s_nudgePending, 1)) return;
     postNudge();
 }
@@ -159,10 +170,40 @@ static bool nudgeOnSdlEvent(void *userdata, SDL_Event *event) {
     return true;
 }
 
+static void pumpInNestedLoop(void) {
+    CFRunLoopMode mode = CFRunLoopCopyCurrentMode(CFRunLoopGetMain());
+    int nested = mode != NULL && !CFEqual(mode, kCFRunLoopDefaultMode);
+    if (mode != NULL) CFRelease(mode);
+    if (nested) ionMacModalPump();
+}
+
+static void modalSourcePerform(void *info) {
+    (void)info;
+    pumpInNestedLoop();
+}
+
+static void modalTimerFire(CFRunLoopTimerRef timer, void *info) {
+    (void)timer;
+    (void)info;
+    pumpInNestedLoop();
+}
+
+static void startModalWakers(void) {
+    CFRunLoopRef main = CFRunLoopGetMain();
+    CFRunLoopSourceContext context = {0};
+    context.perform = modalSourcePerform;
+    CFRunLoopSourceRef source = CFRunLoopSourceCreate(NULL, 0, &context);
+    CFRunLoopAddSource(main, source, kCFRunLoopCommonModes);
+    s_modalTimer = CFRunLoopTimerCreate(NULL, DBL_MAX, 1.0e9, 0, 0, modalTimerFire, NULL);
+    CFRunLoopAddTimer(main, s_modalTimer, kCFRunLoopCommonModes);
+    atomic_store(&s_modalSource, source);
+}
+
 static void startWatcher(void) {
     static int started;
     if (started) return;
     started = 1;
+    startModalWakers();
     if (!SDL_AddEventWatch(nudgeOnSdlEvent, NULL)) {
         fprintf(stderr, "[ion] SDL_AddEventWatch failed: %s\n", SDL_GetError());
         abort();
@@ -182,6 +223,7 @@ void ionLoopArm(void) {
     int delay = ion_msc_next_delay_ms();
     s_mscTimed = delay >= 0;
     if (s_mscTimed) s_mscDeadline = SDL_GetTicks() + (Uint64)delay;
+    CFRunLoopTimerSetNextFireDate(s_modalTimer, s_mscTimed ? CFAbsoluteTimeGetCurrent() + delay / 1000.0 : DBL_MAX);
     pthread_mutex_lock(&s_mscLock);
     s_mscDrained = 1;
     pthread_cond_signal(&s_mscCond);
@@ -260,15 +302,14 @@ static int takeWake(void) {
     return s_wakeTaken;
 }
 
-// A live resize runs AppKit's tracking loop inside SDL_PollEvent's dispatch until mouse-up, as the
-// Win32 move/size loop runs inside DispatchMessageW (windows/webview/poll.c ionModalPump), and
-// pumps the same way: from SDL's live-resize exposed event and the display link tick. Pump only
-// while ionPollEvent dispatches, since a handler that runs AppKit's loop is already inside MS.
-static int s_dispatching;
+// AppKit's own loops run inside ionPollEvent's wait or SDL_PollEvent's dispatch, as the Win32
+// move/size loop runs inside DispatchMessageW (windows/webview/poll.c ionModalPump). Pump only
+// while ionPollEvent runs, since a handler that runs AppKit's loop is already inside MS.
+static int s_polling;
 static int s_inModalTurn;
 
 void ionMacModalPump(void) {
-    if (!s_dispatching || s_inModalTurn || !NSThread.isMainThread) return;
+    if (!s_polling || s_inModalTurn || !NSThread.isMainThread) return;
     s_inModalTurn = 1;
     @autoreleasepool {
         double timeMs;
@@ -314,11 +355,11 @@ int ionPollEvent(void) {
     if (takeWake()) return 6;
     s_wakeTaken = 0;
     ionMacFrameSync();
+    s_polling = 1;
     waitForEvent();
     SDL_Event ev;
-    s_dispatching = 1;
     while (SDL_PollEvent(&ev)) handleSdlEvent(&ev);
-    s_dispatching = 0;
+    s_polling = 0;
     atomic_store(&s_nudgePending, 0);
 
     if (ion_input_next()) return 4;
