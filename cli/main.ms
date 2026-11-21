@@ -45,7 +45,12 @@ function bash(cmd: string): int32 {
 	}
 	if (r.error.output.length > 0) console.log(r.error.output);
 	if (r.error.errorOutput.length > 0) console.log(r.error.errorOutput);
-	return r.error.exitCode != 0 ? r.error.exitCode : 1;
+	const code: int64 = r.error.exitCode;
+	return code != 0 ? exitCodeBits(code) : 1;
+}
+
+function exitCodeBits(code: int64): int32 {
+	return (code > 2147483647 ? code - 4294967296 : code) as int32;
 }
 
 function die(msg: string): void {
