@@ -16,6 +16,9 @@ extern function tbTitleHidden(): int32;
 extern function tbButtonsShown(): int32;
 extern function tbRootCoversStrip(): int32;
 extern function tbDrag(x: int32, yFromTop: int32, dx: int32): void;
+extern function tbDragIn(standard: int32, x: int32, yFromTop: int32, dx: int32): void;
+extern function tbBindStandard(root: Ptr<void>): void;
+extern function tbPrimaryHeld(): int32;
 extern function tbDone(): int32;
 extern function tbMoved(): int32;
 
@@ -25,6 +28,9 @@ let armed = false;
 let overlay: Window | null = null;
 let standard: Window | null = null;
 let stripMiddle: int32 = 0 as int32;
+let heldAtCall: int32 = -1 as int32;
+let armedMoved: int32 = 0 as int32;
+let stripMoved: int32 = 0 as int32;
 
 function check(name: string, ok: boolean): void {
 	console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
@@ -56,8 +62,19 @@ function finish(): void {
 function stripDrag(): void {
 	tbDrag(240 as int32, stripMiddle, DRAG);
 	afterDrag((): void => {
-		console.log(`INFO a drag on the titlebar strip, over the content, without startWindowDrag moved the window ${tbMoved()} pt`);
-		finish();
+		stripMoved = tbMoved();
+		tbDragIn(1 as int32, 240 as int32, 14 as int32, DRAG);
+		afterDrag((): void => {
+			const control = tbMoved();
+			if (control === (0 as int32)) {
+				console.log(`SKIP the window drags: a posted drag on a standard window's own titlebar moved it 0 pt, so posted events drive no window drag on this host (startWindowDrag moved ${armedMoved}, the overlay strip ${stripMoved})`);
+			} else {
+				check(`startWindowDrag from the press handler moves the window with the pointer (${armedMoved} of ${DRAG} pt; control ${control})`,
+					armedMoved >= DRAG - (4 as int32) && armedMoved <= DRAG + (4 as int32));
+				console.log(`INFO a drag on the overlay strip, over the content, without startWindowDrag moved the window ${stripMoved} pt`);
+			}
+			finish();
+		});
 	});
 }
 
@@ -66,9 +83,8 @@ function armedDrag(): void {
 	tbDrag(240 as int32, 200 as int32, DRAG);
 	afterDrag((): void => {
 		armed = false;
-		const moved = tbMoved();
-		check(`startWindowDrag from the press handler moves the window with the pointer (${moved} of ${DRAG} pt)`,
-			moved >= DRAG - (4 as int32) && moved <= DRAG + (4 as int32));
+		armedMoved = tbMoved();
+		check(`the press handler sees Ion holding the primary press for startWindowDrag (${heldAtCall})`, heldAtCall === (1 as int32));
 		setTimeout(stripDrag, 300);
 	});
 }
@@ -84,6 +100,7 @@ function plainDrag(): void {
 function main(): int32 {
 	const std = open("standard", false);
 	standard = std;
+	tbBindStandard(windowRoot(std));
 	const plain = titleBarInset(std);
 	check(`a standard titlebar has no inset (${plain.height}, ${plain.leading})`, plain.height === (0 as int32) && plain.leading === (0 as int32));
 
@@ -107,7 +124,10 @@ function main(): int32 {
 		bare.height === (0 as int32) && back.height === inset.height && tbFullSize() === (1 as int32));
 
 	onPointer((e: PointerEvent): void => {
-		if (armed && e.window === win.id && e.kind === PointerKind.Button && e.pressed && e.button === (1 as int32)) startWindowDrag(win);
+		if (armed && e.window === win.id && e.kind === PointerKind.Button && e.pressed && e.button === (1 as int32)) {
+			heldAtCall = tbPrimaryHeld();
+			startWindowDrag(win);
+		}
 	});
 	setTimeout(plainDrag, 500);
 	runLoop();
