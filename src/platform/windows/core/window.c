@@ -559,6 +559,26 @@ void ionWindowSetAutomation(IonWindowId id, IonAutomationGetObject getObject, Io
 // Same two frames createWindow picks (caption + frame, or WS_POPUP). The
 // client area keeps its size and screen position; a maximized or minimized
 // window only has its frame refreshed. winit window_state.rs:496-514.
+int ionWindowTitleBarHeight(IonWindowId id) {
+    (void)id;
+    return 0;
+}
+
+int ionWindowTitleBarLeading(IonWindowId id) {
+    (void)id;
+    return 0;
+}
+
+// tao's drag_window (platform_impl/windows/window.rs handle_os_dragging): DefWindowProc runs the
+// caption's move loop from a non-client press at the cursor.
+void ionWindowStartDrag(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    POINT pt;
+    if (w == NULL || !(GetKeyState(VK_LBUTTON) & 0x8000) || !GetCursorPos(&pt)) return;
+    ReleaseCapture();
+    PostMessageW(w->hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y));
+}
+
 void ionSetWindowDecorations(IonWindowId id, int on) {
     IonWinWindow *w = ionWinWindow(id);
     if (w == NULL) return;

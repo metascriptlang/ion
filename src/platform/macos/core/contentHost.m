@@ -159,8 +159,11 @@ static NSString *chordTextOf(NSEvent *e, int key) {
 
 static id     s_monitor = nil;
 static int    s_buttonsDown = 0;
+static NSEvent *s_primaryDown;
 static IonWindowId s_lastWin = ION_WINDOW_INVALID;
 static double s_lastX, s_lastY;
+
+NSEvent *ionMacPrimaryDown(void) { return s_primaryDown; }
 
 static IonWindowId windowIdForNSWindow(NSWindow *w) {
     for (IonWindowId i = ion_registry_next(ION_WINDOW_INVALID);
@@ -189,6 +192,7 @@ static void handlePointer(NSEvent *e) {
             int b = (int)e.buttonNumber + 1;
             if (!inside || b > 5) return;
             s_buttonsDown |= 1 << b;
+            if (b == 1) s_primaryDown = e;
             push(ION_INPUT_BUTTON, win, px, py, b, 1, modsFromEvent(e));
             break;
         }
@@ -198,6 +202,7 @@ static void handlePointer(NSEvent *e) {
             int b = (int)e.buttonNumber + 1;
             if (b > 5 || !(s_buttonsDown & (1 << b))) return;
             s_buttonsDown &= ~(1 << b);
+            if (b == 1) s_primaryDown = nil;
             push(ION_INPUT_BUTTON, win, px, py, b, 0, modsFromEvent(e));
             break;
         }

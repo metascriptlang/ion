@@ -21,6 +21,7 @@ typedef struct {
     NSPanel    *panel;     // the IonPanel SDL wraps, for a window created with ION_WIN_PANEL
     NSRect      normalFrame;
     CALayer    *background;
+    int         titleBarOverlay;
 } IonMacWindowState;
 
 typedef struct {

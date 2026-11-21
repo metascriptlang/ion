@@ -38,6 +38,8 @@ void       ionMacNudge(void);
 void       ionMacModalPump(void);
 // src/ipc.ms — msc's loop, then every record ionPollReady has
 void       ionModalTurn(void);
+// The primary-button press of the pointer monitor while that button is still down, else nil.
+NSEvent   *ionMacPrimaryDown(void);
 
 // core/frame.m
 void       ionMacFrameSync(void);

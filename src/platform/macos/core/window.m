@@ -72,6 +72,16 @@ static SDL_Window *createPanel(IonMacWindowState *st, const char *title, int wid
     return window;
 }
 
+// SDL rewrites the style mask from its own flags (SDL_SetWindowBordered), which drops the full-size
+// content view, so every Ion call that goes through SDL's style applies the overlay again.
+static void applyTitleBar(IonMacWindowState *st) {
+    NSWindow *w = st->nsWindow;
+    if (!st->titleBarOverlay || !(w.styleMask & NSWindowStyleMaskTitled)) return;
+    w.styleMask |= NSWindowStyleMaskFullSizeContentView;
+    w.titlebarAppearsTransparent = YES;
+    w.titleVisibility = NSWindowTitleHidden;
+}
+
 static void syncMainGlobals(IonMacWindowState *st) {
     s_sdlWindow = st ? st->sdlWindow : NULL;
     s_nsWindow  = st ? st->nsWindow : nil;
@@ -126,6 +136,8 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     }
     st->nsWindow = (__bridge NSWindow *)winPtr;
     st->nsWindow.acceptsMouseMovedEvents = YES;
+    st->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
+    applyTitleBar(st);
     st->host = ionContentHostCreate(winId, st->nsWindow);
 
     IonWindowSlot *slot = ion_registry_get(winId);
@@ -316,7 +328,31 @@ void ionWindowSetAutomation(IonWindowId id, IonAutomationGetObject getObject, Io
 
 void ionSetWindowDecorations(IonWindowId winId, int on) {
     IonMacWindowState *st = ionMacWindowState(winId);
-    if (st && st->sdlWindow) SDL_SetWindowBordered(st->sdlWindow, on ? true : false);
+    if (!st || !st->sdlWindow) return;
+    SDL_SetWindowBordered(st->sdlWindow, on ? true : false);
+    applyTitleBar(st);
+}
+
+int ionWindowTitleBarHeight(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (!st || !st->titleBarOverlay || st->nsWindow == nil) return 0;
+    NSWindow *w = st->nsWindow;
+    return (int)ceil(NSHeight(w.contentView.frame) - NSHeight(w.contentLayoutRect));
+}
+
+int ionWindowTitleBarLeading(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (ionWindowTitleBarHeight(winId) <= 0) return 0;
+    NSButton *zoom = [st->nsWindow standardWindowButton:NSWindowZoomButton];
+    if (zoom == nil || zoom.hidden || zoom.window != st->nsWindow) return 0;
+    return (int)ceil(NSMaxX([zoom convertRect:zoom.bounds toView:nil]));
+}
+
+void ionWindowStartDrag(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    NSEvent *down = ionMacPrimaryDown();
+    if (!st || down == nil || down.window != st->nsWindow) return;
+    [st->nsWindow performWindowDragWithEvent:down];
 }
 
 void ionSetWindowContentProtected(IonWindowId winId, int on) {

@@ -385,6 +385,30 @@ void ionWindowSetAutomation(IonWindowId id, IonAutomationGetObject getObject, Io
     (void)id; (void)getObject; (void)disconnect;
 }
 
+int ionWindowTitleBarHeight(IonWindowId id) {
+    (void)id;
+    return 0;
+}
+
+int ionWindowTitleBarLeading(IonWindowId id) {
+    (void)id;
+    return 0;
+}
+
+// tao's drag_window (platform_impl/linux/event_loop.rs WindowRequest::DragWindow) on GTK 4: the
+// compositor moves the toplevel from the pointer's position while button 1 stays down.
+void ionWindowStartDrag(IonWindowId id) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (!st) return;
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(st->window));
+    if (surface == NULL || !GDK_IS_TOPLEVEL(surface)) return;
+    GdkDevice *pointer = gdk_seat_get_pointer(gdk_display_get_default_seat(gdk_surface_get_display(surface)));
+    double x, y;
+    GdkModifierType mask;
+    if (pointer == NULL || !gdk_surface_get_device_position(surface, pointer, &x, &y, &mask) || !(mask & GDK_BUTTON1_MASK)) return;
+    gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), pointer, 1, x, y, GDK_CURRENT_TIME);
+}
+
 void ionSetWindowDecorations(IonWindowId id, int on) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return;

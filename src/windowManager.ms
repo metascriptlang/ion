@@ -10,6 +10,7 @@
 import {
     ionInit, ionRequestSingleInstance, ionRequestX11, ionCreateWindow, ionCloseWindow, ionWindowCount, ionFindWindow,
     ionShowWindow, ionHideWindow, ionFocusWindow,
+    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag,
     ionMinimizeWindow, ionMaximizeWindow,
     ionSetWindowTitle, ionSetWindowSize, ionSetWindowPosition,
     ionSetWindowAlwaysOnTop, ionSetWindowDecorations, ionWindowRequestUserAttention, ionBeep,
@@ -33,6 +34,7 @@ const ION_WIN_VISIBLE:       int32 = 16 as int32;
 const ION_WIN_CENTERED:      int32 = 32 as int32;
 const ION_WIN_FULLSCREEN:    int32 = 64 as int32;
 const ION_WIN_PANEL:         int32 = 128 as int32;
+const ION_WIN_TITLEBAR_OVERLAY: int32 = 256 as int32;
 
 // ---- Window event types (mirror common/windowEvents.h) --------------------
 
@@ -62,6 +64,18 @@ export interface WindowFrame {
 
 export const NoBackgroundColor: int32 = -1 as int32;
 
+export const TitleBarStandard: int32 = 0 as int32;
+// macOS: the content lies under a transparent titlebar that keeps the traffic lights; read
+// titleBarInset for the strip to keep clear and call startWindowDrag to move the window from it.
+// Windows and Linux keep the standard titlebar.
+export const TitleBarOverlay: int32 = 1 as int32;
+
+// Logical pixels from the content's top edge (height) and leading edge (leading, the traffic lights).
+export interface TitleBarInset {
+    height: int32;
+    leading: int32;
+}
+
 export interface WindowOptions {
     title: string;
     width: int32;
@@ -82,6 +96,8 @@ export interface WindowOptions {
     frame: WindowFrame | null;
     // 0xRRGGBB shown where the app's content does not cover the window yet.
     backgroundColor: int32;
+    // TitleBarStandard or TitleBarOverlay.
+    titleBar: int32;
 }
 
 export interface Window {
@@ -99,6 +115,7 @@ export function defaultOptions(title: string, width: int32, height: int32): Wind
         visible: true, center: false, fullscreen: false, panel: false,
         x: 0 as int32, y: 0 as int32,
         frame: null, backgroundColor: NoBackgroundColor,
+        titleBar: TitleBarStandard,
     };
 }
 
@@ -112,6 +129,7 @@ function flagsFromOptions(o: WindowOptions): int32 {
     if (o.center)      f = (f | ION_WIN_CENTERED)      as int32;
     if (o.fullscreen)  f = (f | ION_WIN_FULLSCREEN)    as int32;
     if (o.panel)       f = (f | ION_WIN_PANEL)         as int32;
+    if (o.titleBar === TitleBarOverlay) f = (f | ION_WIN_TITLEBAR_OVERLAY) as int32;
     return f;
 }
 
@@ -192,6 +210,15 @@ export function setAlwaysOnTop(win: Window, on: boolean):            void { ionS
 export function requestUserAttention(win: Window, type: int32): void { ionWindowRequestUserAttention(win.id, type); }
 export function beep(): void { ionBeep(); }
 export function setDecorations(win: Window, on: boolean):            void { ionSetWindowDecorations(win.id, on ? (1 as int32) : (0 as int32)); }
+// The strip an overlay titlebar covers; zero for a standard one, in native fullscreen, and on
+// Windows and Linux. It changes with fullscreen: read it again on WindowEventResized.
+export function titleBarInset(win: Window): TitleBarInset {
+    return { height: ionWindowTitleBarHeight(win.id), leading: ionWindowTitleBarLeading(win.id) };
+}
+
+// From the handler of a primary-button press in win: the window follows the pointer until the
+// button is released, as a drag on the OS's titlebar. Any other time it does nothing.
+export function startWindowDrag(win: Window): void { ionWindowStartDrag(win.id); }
 export function setWindowContentProtected(win: Window, on: boolean): void { ionSetWindowContentProtected(win.id, on ? (1 as int32) : (0 as int32)); }
 
 // The frame to pass back as WindowOptions.frame next launch; null once the window is closed.
