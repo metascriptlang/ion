@@ -167,6 +167,9 @@ void        ionSetWindowAlwaysOnTop(IonWindowId id, int on);
 void        ionWindowRequestUserAttention(IonWindowId id, int type);
 // The system alert sound.
 void        ionBeep(void);
+// The app's badge count on its Dock icon (macOS, the Dock tile's badge label as tao's
+// set_badge_count); 0 clears it. Returns 1 when the platform shows it, 0 on Windows and Linux.
+int         ionSetBadgeCount(int count);
 // Windows: a native library answers WM_GETOBJECT for the window before Ion's webview host does,
 // as a Flutter plugin's top-level window proc delegate: getObject returns 1 with the LRESULT in
 // *result, or 0 to leave the message to Ion. disconnect runs on WM_DESTROY, before Ion drops its own

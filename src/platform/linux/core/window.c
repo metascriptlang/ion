@@ -377,6 +377,11 @@ void ionWindowRequestUserAttention(IonWindowId id, int type) {
     fprintf(stderr, "[ion] requestUserAttention: GTK 4 has no urgency request (gtk_window_set_urgency_hint was removed)\n");
 }
 
+int ionSetBadgeCount(int count) {
+    (void)count;
+    return 0;
+}
+
 void ionBeep(void) {
     gdk_display_beep(gdk_display_get_default());
 }

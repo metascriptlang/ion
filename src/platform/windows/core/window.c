@@ -545,6 +545,11 @@ void ionWindowRequestUserAttention(IonWindowId id, int type) {
     FlashWindowEx(&info);
 }
 
+int ionSetBadgeCount(int count) {
+    (void)count;
+    return 0;
+}
+
 void ionBeep(void) {
     MessageBeep(MB_OK);
 }

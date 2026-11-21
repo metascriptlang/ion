@@ -10,7 +10,7 @@
 import {
     ionInit, ionRequestSingleInstance, ionRequestX11, ionCreateWindow, ionCloseWindow, ionWindowCount, ionFindWindow,
     ionShowWindow, ionHideWindow, ionFocusWindow,
-    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag,
+    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag, ionSetBadgeCount,
     ionMinimizeWindow, ionMaximizeWindow,
     ionSetWindowTitle, ionSetWindowSize, ionSetWindowPosition,
     ionSetWindowAlwaysOnTop, ionSetWindowDecorations, ionWindowRequestUserAttention, ionBeep,
@@ -209,6 +209,11 @@ export function setPosition(win: Window, x: int32, y: int32):        void { ionS
 export function setAlwaysOnTop(win: Window, on: boolean):            void { ionSetWindowAlwaysOnTop(win.id, on ? (1 as int32) : (0 as int32)); }
 export function requestUserAttention(win: Window, type: int32): void { ionWindowRequestUserAttention(win.id, type); }
 export function beep(): void { ionBeep(); }
+// A count on the app's Dock icon; 0 clears it. False where the platform shows none (Windows, Linux).
+export function setBadgeCount(count: int32): boolean {
+    if (ionInit() === (0 as int32)) return false;
+    return ionSetBadgeCount(count) !== (0 as int32);
+}
 export function setDecorations(win: Window, on: boolean):            void { ionSetWindowDecorations(win.id, on ? (1 as int32) : (0 as int32)); }
 // The strip an overlay titlebar covers; zero for a standard one, in native fullscreen, and on
 // Windows and Linux. It changes with fullscreen: read it again on WindowEventResized.

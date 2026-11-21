@@ -318,6 +318,11 @@ void ionWindowRequestUserAttention(IonWindowId winId, int type) {
     [NSApp requestUserAttention:type == ION_ATTENTION_CRITICAL ? NSCriticalRequest : NSInformationalRequest];
 }
 
+int ionSetBadgeCount(int count) {
+    NSApp.dockTile.badgeLabel = count > 0 ? [NSString stringWithFormat:@"%d", count] : nil;
+    return 1;
+}
+
 void ionBeep(void) {
     NSBeep();
 }
