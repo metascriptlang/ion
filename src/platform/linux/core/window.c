@@ -414,6 +414,10 @@ void ionWindowStartDrag(IonWindowId id) {
     gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), pointer, 1, x, y, GDK_CURRENT_TIME);
 }
 
+void ionWindowTitleBarDoubleClick(IonWindowId id) {
+    (void)id;
+}
+
 void ionSetWindowDecorations(IonWindowId id, int on) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return;

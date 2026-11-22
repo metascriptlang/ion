@@ -20,6 +20,10 @@
 @interface IonPanel : NSPanel
 @end
 
+@interface NSWindow (IonZoomFill)
+- (void)_zoomFill:(id)sender;
+@end
+
 @implementation IonPanel
 - (BOOL)canBecomeKeyWindow  { return YES; }
 - (BOOL)canBecomeMainWindow { return YES; }
@@ -358,6 +362,22 @@ void ionWindowStartDrag(IonWindowId winId) {
     NSEvent *down = ionMacPrimaryDown();
     if (!st || down == nil || down.window != st->nsWindow) return;
     [st->nsWindow performWindowDragWithEvent:down];
+}
+
+// Chromium's custom draggable area (components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm,
+// sendEvent:): the user's AppleActionOnDoubleClick, Zoom when unset.
+void ionWindowTitleBarDoubleClick(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (!st || st->nsWindow == nil) return;
+    NSWindow *w = st->nsWindow;
+    NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    if ([action isEqualToString:@"Fill"] && [w respondsToSelector:@selector(_zoomFill:)]) {
+        [w _zoomFill:nil];
+    } else if (action == nil || [action isEqualToString:@"Maximize"]) {
+        [w performZoom:nil];
+    } else if ([action isEqualToString:@"Minimize"]) {
+        [w performMiniaturize:nil];
+    }
 }
 
 void ionSetWindowContentProtected(IonWindowId winId, int on) {

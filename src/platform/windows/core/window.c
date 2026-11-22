@@ -584,6 +584,10 @@ void ionWindowStartDrag(IonWindowId id) {
     PostMessageW(w->hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y));
 }
 
+void ionWindowTitleBarDoubleClick(IonWindowId id) {
+    (void)id;
+}
+
 void ionSetWindowDecorations(IonWindowId id, int on) {
     IonWinWindow *w = ionWinWindow(id);
     if (w == NULL) return;

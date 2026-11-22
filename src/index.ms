@@ -28,7 +28,7 @@ export {
 	setTitle, setSize, setPosition, pixelWidth, pixelHeight,
 	setAlwaysOnTop, setDecorations, setWindowContentProtected,
 	setBadgeCount,
-	titleBarInset, TitleBarInset, startWindowDrag, TitleBarStandard, TitleBarOverlay,
+	titleBarInset, TitleBarInset, startWindowDrag, titleBarDoubleClick, TitleBarStandard, TitleBarOverlay,
 	windowFrame, WindowFrame, setResizeIncrements, setBackgroundColor, NoBackgroundColor,
 	requestUserAttention, AttentionNone, AttentionInformational, AttentionCritical, beep,
 	fileOpen, onWindowEvent, preventClose,

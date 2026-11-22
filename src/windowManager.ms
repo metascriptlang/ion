@@ -10,7 +10,7 @@
 import {
     ionInit, ionRequestSingleInstance, ionRequestX11, ionCreateWindow, ionCloseWindow, ionWindowCount, ionFindWindow,
     ionShowWindow, ionHideWindow, ionFocusWindow,
-    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag, ionSetBadgeCount,
+    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag, ionWindowTitleBarDoubleClick, ionSetBadgeCount,
     ionMinimizeWindow, ionMaximizeWindow,
     ionSetWindowTitle, ionSetWindowSize, ionSetWindowPosition,
     ionSetWindowAlwaysOnTop, ionSetWindowDecorations, ionWindowRequestUserAttention, ionBeep,
@@ -224,6 +224,10 @@ export function titleBarInset(win: Window): TitleBarInset {
 // From the handler of a primary-button press in win: the window follows the pointer until the
 // button is released, as a drag on the OS's titlebar. Any other time it does nothing.
 export function startWindowDrag(win: Window): void { ionWindowStartDrag(win.id); }
+// From the double-click handler of an app-drawn titlebar strip: what the OS's own titlebar does on a
+// double-click. macOS follows the user's setting (Fill, Zoom, Minimize or nothing); Windows and Linux
+// keep their standard titlebar under TitleBarOverlay, so it does nothing there.
+export function titleBarDoubleClick(win: Window): void { ionWindowTitleBarDoubleClick(win.id); }
 export function setWindowContentProtected(win: Window, on: boolean): void { ionSetWindowContentProtected(win.id, on ? (1 as int32) : (0 as int32)); }
 
 // The frame to pass back as WindowOptions.frame next launch; null once the window is closed.

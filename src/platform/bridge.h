@@ -187,6 +187,9 @@ int         ionWindowTitleBarLeading(IonWindowId id);
 // drag (tao's drag_window). Only from the handler of a primary-button press in that window; any
 // other time it does nothing.
 void        ionWindowStartDrag(IonWindowId id);
+// What a double-click on the OS's own titlebar does, for a double-click on an app-drawn strip:
+// on macOS the user's choice (Fill, Zoom, Minimize or nothing). Nothing on Windows and Linux.
+void        ionWindowTitleBarDoubleClick(IonWindowId id);
 void        ionSetWindowContentProtected(IonWindowId id, int on);
 
 // Current drawable size of the window in PIXELS (content area × backing scale).
