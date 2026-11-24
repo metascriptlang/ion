@@ -9,9 +9,10 @@
 #import <QuartzCore/QuartzCore.h>
 #include "../../common/frameClock.h"
 #include "../../common/windowRegistry.h"
-#include "runtime/core/datetime.h"
 
 #include <stdatomic.h>
+
+extern double msTimeMonotonic(void);
 
 @interface IonFrameTarget : NSObject
 - (void)tick:(CADisplayLink *)link;
