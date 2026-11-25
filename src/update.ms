@@ -11,7 +11,7 @@
 //
 // Apps decide cadence + dialog UX. Ion provides the mechanism.
 
-import { fetch } from "std/core/fetch";
+import { fetchSync } from "std/core/fetch";
 import { parseJson } from "std/serialize/json/parser";
 import { getDynamicField, asString, asNumber, at, length } from "std/serialize/json/accessors";
 import { writeFileBytes, ensureDir, exists, removeAll, rename } from "std/fs";
@@ -76,7 +76,7 @@ function appendChannel(url: string, channel: string): string {
 // app should treat null as "no update, no dialog".
 export function check(cfg: UpdateConfig): Result<UpdateInfo | null, string> {
 	const url = appendChannel(cfg.manifestUrl, cfg.channel);
-	const r = fetch(url);
+	const r = fetchSync(url);
 	if (!r.ok) return Result.err(`fetch failed: ${r.error.message}`);
 	const resp = r.value;
 	if (resp.status === 404) {
@@ -179,7 +179,7 @@ export function download(cfg: UpdateConfig, info: UpdateInfo,
 	//    desktop artifacts (~20-80 MB); revisit when stream API lands.
 	onProgress(0 as int64, info.artifactSize as int64);
 
-	const r = fetch(info.artifactUrl);
+	const r = fetchSync(info.artifactUrl);
 	if (!r.ok) return Result.err(`download fetch: ${r.error.message}`);
 	const resp = r.value;
 	if (resp.status < 200 || resp.status >= 300) {
