@@ -1,7 +1,7 @@
 // Ion Windows — the application manifest every Ion exe carries: a Common Controls v6
 // dependency, so TaskDialogIndirect (messageBox) resolves. The object holds a finished
 // RT_MANIFEST resource tree in .rsrc$01, the shape a resource compiler emits, so it links
-// with zig cc and clang+lld alike without one.
+// through msc's clang and lld without one.
 //
 // Language 0 marks it a MinGW default manifest: lld in MinGW mode drops it when the app
 // links its own manifest resource (llvm WindowsResourceParser::cleanUpManifests).

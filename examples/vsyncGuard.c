@@ -17,7 +17,7 @@
 // With `guard` the loop treats a call that took under 1 ms as early and sleeps one refresh
 // period (gpui's vsync.rs mechanism), so the two interval distributions can be compared.
 //
-// Build: zig cc -O1 examples/vsyncGuard.c -o vsyncGuard.exe -luser32 -ldwmapi -ldxgi -ldxguid
+// Build: msc cc --os=windows --cpu=x86_64 -O1 examples/vsyncGuard.c -o vsyncGuard.exe -luser32 -ldwmapi -ldxgi -ldxguid
 
 #include <windows.h>
 #include <dwmapi.h>

@@ -326,7 +326,7 @@ A macOS build takes SDL3 from `/opt/homebrew/opt/sdl3` (`brew install sdl3`); se
 
 ### Cross-compile for Windows from macOS
 
-Requires `zig` (`brew install zig`) — `zig cc` is the cross-compiler. No xwin, no extra toolchain installs.
+msc cross-compiles through its prepared bundle: no zig, xwin or other toolchain to install. A C file built outside msc uses `msc cc --os=windows --cpu=x86_64`.
 
 ```bash
 msc build examples/helloWebview.ms --os=windows -f
