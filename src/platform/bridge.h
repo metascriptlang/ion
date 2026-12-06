@@ -422,6 +422,10 @@ msString    ionInputChordText(void);
 msString    ionInputAllModsText(void);
 int         ionInputWindowsVirtualKey(void);
 int         ionInputImeHandled(void);
+// ION_INPUT_DROP: the dropped files' paths; x, y the drop point; ionInputText the dropped
+// text or URL when the drag carries no file.
+int         ionInputPathCount(void);
+msString    ionInputPath(int i);
 
 // W3C KeyboardEvent.code name of an ION_KEY code ("KeyA", "ArrowUp"); "" when
 // out of range. The table lives in common/keys.c.

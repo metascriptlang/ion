@@ -26,6 +26,7 @@ extern "C" {
 #define ION_INPUT_RESIZE  8
 #define ION_INPUT_FRAME   9
 #define ION_INPUT_LEAVE   10
+#define ION_INPUT_DROP    11
 
 typedef struct {
     int         type;
@@ -41,10 +42,12 @@ typedef struct {
     const char *text;
     const char *chordText;
     const char *allModsText;
+    const char *const *paths;
+    int         pathCount;
 } IonInputRecord;
 
 int ion_input_push(int type, double x, double y, double p1, double p2);
-// Copies r->text, r->chordText and r->allModsText; the caller keeps ownership of its buffer.
+// Copies r->text, r->chordText, r->allModsText and r->paths; the caller keeps ownership of its buffers.
 int ion_input_push_record(const IonInputRecord *r);
 
 // Moves the oldest record into the slot the ionInput* accessors read.

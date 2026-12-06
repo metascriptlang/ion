@@ -14,6 +14,8 @@ import {
 	ionInputAllModsText,
 	ionInputWindowsVirtualKey,
 	ionInputImeHandled,
+	ionInputPathCount,
+	ionInputPath,
 	ionKeyName,
 } from "./platform/bridge.h";
 
@@ -27,6 +29,7 @@ export const InputFocus: int32 = 7 as int32;
 export const InputResize: int32 = 8 as int32;
 export const InputFrame: int32 = 9 as int32;
 export const InputLeave: int32 = 10 as int32;
+export const InputDrop: int32 = 11 as int32;
 
 export enum PointerKind {
 	Button,
@@ -90,7 +93,18 @@ export struct KeyEvent {
 	imeHandled: boolean;
 }
 
+// Files or text dropped on the window's content, at x,y in onPointer's coordinates. `text` is
+// the dropped text or URL when the drag carries no file, else empty.
+export struct DropEvent {
+	window: int32;
+	x: float64;
+	y: float64;
+	paths: string[];
+	text: string;
+}
+
 export type PointerHandler = (e: PointerEvent) => void;
+export type DropHandler = (e: DropEvent) => void;
 export type KeyHandler = (e: KeyEvent) => void;
 export type TextHandler = (window: int32, text: string) => void;
 export type PreeditHandler = (window: int32, text: string, cursor: int32) => void;
@@ -107,6 +121,7 @@ const _preeditHandlers: PreeditHandler[] = [];
 const _focusHandlers: FocusHandler[] = [];
 const _resizeHandlers: ResizeHandler[] = [];
 const _frameHandlers: FrameHandler[] = [];
+const _dropHandlers: DropHandler[] = [];
 
 export function onPointer(fn: PointerHandler): void { _pointerHandlers.push(fn); }
 export function onKey(fn: KeyHandler): void { _keyHandlers.push(fn); }
@@ -117,6 +132,7 @@ export function onImePreedit(fn: PreeditHandler): void { _preeditHandlers.push(f
 export function onFocus(fn: FocusHandler): void { _focusHandlers.push(fn); }
 export function onResize(fn: ResizeHandler): void { _resizeHandlers.push(fn); }
 export function onFrame(fn: FrameHandler): void { _frameHandlers.push(fn); }
+export function onDrop(fn: DropHandler): void { _dropHandlers.push(fn); }
 
 export function keyName(key: int32): string {
 	return ionKeyName(key);
@@ -204,6 +220,15 @@ function dispatchFrame(window: int32): void {
 	for (let i = 0; i < n; i++) _frameHandlers[i](window, timeMs);
 }
 
+function dispatchDrop(window: int32): void {
+	const paths: string[] = [];
+	const count = ionInputPathCount();
+	for (let i = 0 as int32; i < count; i++) paths.push(ionInputPath(i));
+	const e: DropEvent = { window, x: ionInputX(), y: ionInputY(), paths, text: ionInputText() };
+	const n = _dropHandlers.length;
+	for (let i = 0; i < n; i++) _dropHandlers[i](e);
+}
+
 export function dispatchInput(type: int32): void {
 	const window = ionInputWindow() as int32;
 	match (type) {
@@ -217,6 +242,7 @@ export function dispatchInput(type: int32): void {
 		8 => dispatchResize(window),
 		9 => dispatchFrame(window),
 		10 => dispatchPointer(window, PointerKind.Leave),
+		11 => dispatchDrop(window),
 		_ => {},
 	};
 }
