@@ -244,7 +244,56 @@ static void waitForEvent(void) {
     [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:NO];
 }
 
+// SDL's window is the drag destination (SDL_cocoawindow.m performDragOperation:): it posts
+// BEGIN, a FILE per path or a TEXT per line, then COMPLETE, which a drag that leaves also sends.
+static NSMutableArray<NSString *> *s_dropPaths;
+static NSMutableArray<NSString *> *s_dropLines;
+
+static void collectDrop(const SDL_DropEvent *d) {
+    switch (d->type) {
+        case SDL_EVENT_DROP_BEGIN:
+            s_dropPaths = [NSMutableArray new];
+            s_dropLines = [NSMutableArray new];
+            return;
+        case SDL_EVENT_DROP_FILE:
+            if (d->data) [s_dropPaths addObject:@(d->data)];
+            return;
+        case SDL_EVENT_DROP_TEXT:
+            if (d->data) [s_dropLines addObject:@(d->data)];
+            return;
+        case SDL_EVENT_DROP_COMPLETE:
+            break;
+        default:
+            return;
+    }
+    NSArray<NSString *> *paths = s_dropPaths;
+    NSString *text = paths.count ? @"" : [s_dropLines componentsJoinedByString:@"\n"];
+    s_dropPaths = nil;
+    s_dropLines = nil;
+    IonWindowId wid = windowIdForSdlWindowId(d->windowID);
+    IonMacWindowState *st = ionMacWindowState(wid);
+    if (st == NULL || st->nsWindow == nil || (paths.count == 0 && text.length == 0)) return;
+    const char *cpaths[paths.count ? paths.count : 1];
+    for (NSUInteger i = 0; i < paths.count; i++) cpaths[i] = paths[i].UTF8String;
+    double scale = st->nsWindow.backingScaleFactor;
+    IonInputRecord r;
+    memset(&r, 0, sizeof r);
+    r.type = ION_INPUT_DROP;
+    r.window = wid;
+    r.x = d->x * scale;
+    r.y = d->y * scale;
+    r.text = text.UTF8String;
+    r.paths = cpaths;
+    r.pathCount = (int)paths.count;
+    ion_input_push_record(&r);
+}
+
 static void handleSdlEvent(const SDL_Event *ev) {
+    if (ev->type >= SDL_EVENT_DROP_FILE && ev->type <= SDL_EVENT_DROP_POSITION) {
+        collectDrop(&ev->drop);
+        return;
+    }
+
     if (ev->type == SDL_EVENT_QUIT) {
         if (atomic_load(&s_signalled)) s_quit = 1;
         else s_exitAsked = 1;
