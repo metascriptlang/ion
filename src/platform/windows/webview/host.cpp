@@ -1,6 +1,7 @@
 #include "internal.hpp"
 #include "../internal.h"
 #include "../../common/webviewRegistry.h"
+#include "../../common/inputEvents.h"
 extern "C" {
 #include "../../bridge.h"
 }
@@ -9,9 +10,13 @@ extern "C" {
 #include <uiautomationcore.h>
 #include <uiautomationcoreapi.h>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <oleauto.h>
 #include <windowsx.h>
+#include <shellapi.h>
+#include <string>
+#include <vector>
 
 using Microsoft::WRL::ComPtr;
 
@@ -44,6 +49,66 @@ static int toWebview(HWND host, POINTL screen, POINT *out) {
     out->x = p.x - st->bounds.left;
     out->y = p.y - st->bounds.top;
     return id;
+}
+
+static bool offers(IDataObject *data, CLIPFORMAT format) {
+    FORMATETC f = { format, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    return data != nullptr && data->QueryGetData(&f) == S_OK;
+}
+
+static DWORD dropEffect(IDataObject *data, DWORD allowed) {
+    if (!offers(data, CF_HDROP) && !offers(data, CF_UNICODETEXT)) return DROPEFFECT_NONE;
+    return (allowed & DROPEFFECT_COPY) ? DROPEFFECT_COPY : (allowed & DROPEFFECT_LINK);
+}
+
+static std::string utf8(const wchar_t *w, int n) {
+    int len = WideCharToMultiByte(CP_UTF8, 0, w, n, nullptr, 0, nullptr, nullptr);
+    std::string s(len > 0 ? len : 0, '\0');
+    if (len > 0) WideCharToMultiByte(CP_UTF8, 0, w, n, s.data(), len, nullptr, nullptr);
+    return s;
+}
+
+// A drop outside every webview goes to the app: CF_HDROP's paths, else CF_UNICODETEXT.
+static void pushDrop(HWND host, IDataObject *data, POINTL screen) {
+    IonWinWindow *w = (IonWinWindow *)GetWindowLongPtrW(host, GWLP_USERDATA);
+    if (w == nullptr) return;
+    std::vector<std::string> paths;
+    std::string text;
+    FORMATETC f = { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM m = {};
+    if (data->GetData(&f, &m) == S_OK) {
+        HDROP drop = (HDROP)m.hGlobal;
+        UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < count; i++) {
+            UINT n = DragQueryFileW(drop, i, nullptr, 0);
+            std::wstring path(n + 1, L'\0');
+            DragQueryFileW(drop, i, path.data(), n + 1);
+            paths.push_back(utf8(path.c_str(), (int)n));
+        }
+        ReleaseStgMedium(&m);
+    } else {
+        f.cfFormat = CF_UNICODETEXT;
+        if (data->GetData(&f, &m) != S_OK) return;
+        const wchar_t *wide = (const wchar_t *)GlobalLock(m.hGlobal);
+        if (wide != nullptr) text = utf8(wide, (int)wcsnlen(wide, GlobalSize(m.hGlobal) / sizeof(wchar_t)));
+        GlobalUnlock(m.hGlobal);
+        ReleaseStgMedium(&m);
+    }
+    if (paths.empty() && text.empty()) return;
+    std::vector<const char *> cpaths;
+    for (const std::string &p : paths) cpaths.push_back(p.c_str());
+    POINT p = { screen.x, screen.y };
+    ScreenToClient(host, &p);
+    IonInputRecord r;
+    memset(&r, 0, sizeof r);
+    r.type = ION_INPUT_DROP;
+    r.window = w->id;
+    r.x = p.x;
+    r.y = p.y;
+    r.text = text.c_str();
+    r.paths = cpaths.data();
+    r.pathCount = (int)cpaths.size();
+    ion_input_push_record(&r);
 }
 
 class HostDropTarget final : public IDropTarget {
@@ -86,7 +151,8 @@ public:
             hr = c3->Drop(data, keys, p, effect);
         } else {
             leave();
-            *effect = DROPEFFECT_NONE;
+            *effect = dropEffect(data, *effect);
+            if (*effect != DROPEFFECT_NONE) pushDrop(m_host, data, pt);
         }
         m_target = ION_WEBVIEW_INVALID;
         m_data.Reset();
@@ -100,7 +166,7 @@ private:
         auto c3 = composition3(id);
         if (!c3) {
             leave();
-            *effect = DROPEFFECT_NONE;
+            *effect = dropEffect(m_data.Get(), *effect);
             return S_OK;
         }
         if (m_target != id) {
