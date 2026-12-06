@@ -636,6 +636,44 @@ static void onPreeditChanged(GtkIMContext *im, gpointer data) {
     g_free(str);
 }
 
+// A drop on the root and not on a webview in it: local files give their paths, any other URI
+// (a link from a browser) and a string give text, one per line.
+static gboolean onDrop(GtkDropTarget *target, const GValue *value, double x, double y, IonLinuxWindowState *st) {
+    (void)target;
+    GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
+    GString *text = g_string_new(NULL);
+    if (G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) {
+        for (GSList *l = gdk_file_list_get_files(g_value_get_boxed(value)); l; l = l->next) {
+            char *path = g_file_get_path(l->data);
+            if (path) { g_ptr_array_add(paths, path); continue; }
+            char *uri = g_file_get_uri(l->data);
+            if (text->len) g_string_append_c(text, '\n');
+            g_string_append(text, uri);
+            g_free(uri);
+        }
+    } else if (G_VALUE_HOLDS_STRING(value) && g_value_get_string(value)) {
+        g_string_append(text, g_value_get_string(value));
+    }
+    if (paths->len) g_string_truncate(text, 0);
+    gboolean taken = paths->len > 0 || text->len > 0;
+    if (taken) {
+        double scale = ionLinuxScale(st);
+        IonInputRecord r;
+        memset(&r, 0, sizeof r);
+        r.type = ION_INPUT_DROP;
+        r.window = st->id;
+        r.x = x * scale;
+        r.y = y * scale;
+        r.text = text->str;
+        r.paths = (const char *const *)paths->pdata;
+        r.pathCount = (int)paths->len;
+        ion_input_push_record(&r);
+    }
+    g_ptr_array_free(paths, TRUE);
+    g_string_free(text, TRUE);
+    return taken;
+}
+
 // Capture phase: the window's controllers see an event before the webview it targets does.
 void ionLinuxAttachInput(IonLinuxWindowState *st) {
     st->im = gtk_im_multicontext_new();
@@ -652,6 +690,12 @@ void ionLinuxAttachInput(IonLinuxWindowState *st) {
     gtk_event_controller_set_propagation_phase(motion, GTK_PHASE_CAPTURE);
     g_signal_connect(motion, "leave", G_CALLBACK(onLeave), st);
     gtk_widget_add_controller(st->window, motion);
+
+    GtkDropTarget *drop = gtk_drop_target_new(G_TYPE_INVALID, GDK_ACTION_COPY);
+    GType dropTypes[] = { GDK_TYPE_FILE_LIST, G_TYPE_STRING };
+    gtk_drop_target_set_gtypes(drop, dropTypes, G_N_ELEMENTS(dropTypes));
+    g_signal_connect(drop, "drop", G_CALLBACK(onDrop), st);
+    gtk_widget_add_controller(st->root, GTK_EVENT_CONTROLLER(drop));
 }
 
 void ionLinuxDetachInput(IonLinuxWindowState *st) {
