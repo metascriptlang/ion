@@ -9,6 +9,8 @@
 
 import { ionNotify } from "./platform/bridge.h";
 
-export function notify(title: string, body: string, id: string): void {
-	ionNotify(title, body, id);
+// `silent` posts it without a sound (the banner still shows); an app wanting its own sound posts it
+// silent and plays one through playSound, which the OS's notification sound settings do not mute.
+export function notify(title: string, body: string, id: string, silent: boolean = false): void {
+	ionNotify(title, body, id, silent ? (1 as int32) : (0 as int32));
 }

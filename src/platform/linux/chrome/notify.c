@@ -41,7 +41,7 @@ static void onNotifyClosed(NotifyNotification *n, gpointer user_data) {
     g_object_unref(n);
 }
 
-void ionNotify(const char *title, const char *body, const char *id) {
+void ionNotify(const char *title, const char *body, const char *id, int silent) {
     if (title == NULL) title = "";
     if (body  == NULL) body  = "";
     if (id    == NULL || id[0] == '\0') id = "ion-notif";
@@ -58,6 +58,7 @@ void ionNotify(const char *title, const char *body, const char *id) {
     NotifyNotification *n = notify_notification_new(title, body, NULL);
     if (n == NULL) return;
     notify_notification_set_urgency(n, NOTIFY_URGENCY_NORMAL);
+    if (silent) notify_notification_set_hint(n, "suppress-sound", g_variant_new_boolean(TRUE));
 
     // Heap-copy id so its lifetime spans the async daemon round-trip; freed
     // in onNotifyClosed (always fires) regardless of which path (action or

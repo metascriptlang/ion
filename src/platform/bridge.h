@@ -565,8 +565,9 @@ int ionMenuCommit(void);
 
 // Post an OS notification. `id` identifies it for the click callback.
 // First call requests permission; subsequent calls reuse the granted state.
-// Click → queues "notification.click" with payload = id.
-void ionNotify(const char *title, const char *body, const char *id);
+// Click → queues "notification.click" with payload = id. `silent` 1 posts it without a sound,
+// 0 with the system's notification sound.
+void ionNotify(const char *title, const char *body, const char *id, int silent);
 
 // Register a global hotkey. modifiers is a bitmask: 1=cmd/win, 2=shift, 4=alt,
 // 8=ctrl. keyCode is platform-native:

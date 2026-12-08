@@ -69,7 +69,7 @@ static int ensureNotifyEntry(void) {
     return 1;
 }
 
-void ionNotify(const char *title, const char *body, const char *id) {
+void ionNotify(const char *title, const char *body, const char *id, int silent) {
     if (!ensureNotifyEntry()) return;
 
     s_lastNotifId[0] = '\0';
@@ -80,7 +80,7 @@ void ionNotify(const char *title, const char *body, const char *id) {
     }
 
     s_notifyNid.uFlags      = NIF_INFO;
-    s_notifyNid.dwInfoFlags = NIIF_INFO;
+    s_notifyNid.dwInfoFlags = silent ? (NIIF_INFO | NIIF_NOSOUND) : NIIF_INFO;
 
     wchar_t *wtitle = ionUtf8ToWide(title != NULL ? title : "");
     wchar_t *wbody  = ionUtf8ToWide(body  != NULL ? body  : "");

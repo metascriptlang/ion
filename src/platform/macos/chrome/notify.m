@@ -41,7 +41,7 @@ static NSString *utf8OrEmpty(const char *s) {
     return [NSString stringWithUTF8String:s] ?: @"";
 }
 
-void ionNotify(const char *title, const char *body, const char *identifier) {
+void ionNotify(const char *title, const char *body, const char *identifier, int silent) {
     if (title == NULL) title = "";
     if (body  == NULL) body  = "";
     if (identifier == NULL || identifier[0] == '\0') identifier = "ion-notif";
@@ -71,7 +71,7 @@ void ionNotify(const char *title, const char *body, const char *identifier) {
     UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
     content.title = utf8OrEmpty(title);
     content.body  = utf8OrEmpty(body);
-    content.sound = [UNNotificationSound defaultSound];
+    content.sound = silent ? nil : [UNNotificationSound defaultSound];
 
     UNNotificationRequest *req =
         [UNNotificationRequest requestWithIdentifier:utf8OrEmpty(identifier)
