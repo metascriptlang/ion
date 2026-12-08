@@ -31,11 +31,8 @@
 // ionFileOpen call (matches mac's s_lastFilePath lifetime contract).
 static char s_lastFilePath[1024] = {0};
 
-msString ionFileOpen(void) {
-    return ionWinFileOpen(s_mainHwnd);
-}
-
-msString ionWinFileOpen(HWND parent) {
+// `okLabel` NULL keeps the dialog's own button text.
+static msString showOpenDialog(HWND parent, FILEOPENDIALOGOPTIONS extra, const char *okLabel) {
     s_lastFilePath[0] = '\0';
 
     HRESULT hrInit = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
@@ -46,6 +43,18 @@ msString ionWinFileOpen(HWND parent) {
         &CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
         &IID_IFileOpenDialog, (void **)&pDialog);
     if (FAILED(hr) || pDialog == NULL) return MS_EMPTY_STRING;
+
+    FILEOPENDIALOGOPTIONS options = 0;
+    if (extra != 0 && SUCCEEDED(IFileOpenDialog_GetOptions(pDialog, &options))) {
+        IFileOpenDialog_SetOptions(pDialog, options | extra);
+    }
+    if (okLabel != NULL) {
+        wchar_t *w = ionUtf8ToWide(okLabel);
+        if (w != NULL) {
+            IFileOpenDialog_SetOkButtonLabel(pDialog, w);
+            free(w);
+        }
+    }
 
     // Show modal on `parent` so the dialog activates on top of that
     // window + blocks input to it (standard parent-child modal flow).
@@ -72,6 +81,18 @@ msString ionWinFileOpen(HWND parent) {
     IShellItem_Release(pItem);
     IFileOpenDialog_Release(pDialog);
     return cStringToMs(s_lastFilePath);
+}
+
+msString ionFileOpen(void) {
+    return ionWinFileOpen(s_mainHwnd);
+}
+
+msString ionWinFileOpen(HWND parent) {
+    return showOpenDialog(parent, 0, NULL);
+}
+
+msString ionFolderOpen(const char *prompt) {
+    return showOpenDialog(s_mainHwnd, FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM, prompt);
 }
 
 #define ION_MESSAGE_BOX_FIRST_ID 100

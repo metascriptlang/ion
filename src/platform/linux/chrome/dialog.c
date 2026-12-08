@@ -7,13 +7,15 @@
 
 typedef struct {
     int   done;
+    int   folder;
     char *path;
 } OpenResult;
 
 static void onOpened(GObject *source, GAsyncResult *res, gpointer data) {
     OpenResult *r = (OpenResult *)data;
     GError *err = NULL;
-    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), res, &err);
+    GFile *file = r->folder ? gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), res, &err)
+                            : gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), res, &err);
     if (file != NULL) {
         r->path = g_file_get_path(file);
         g_object_unref(file);
@@ -30,8 +32,24 @@ msString ionFileOpen(void) {
     GtkFileDialog *dialog = gtk_file_dialog_new();
     gtk_file_dialog_set_title(dialog, "Open File");
 
-    OpenResult r = {0, NULL};
+    OpenResult r = {0, 0, NULL};
     gtk_file_dialog_open(dialog, parent, NULL, onOpened, &r);
+    ionLinuxPumpUntil(&r.done, -1);
+    g_object_unref(dialog);
+
+    msString out = cStringToMs(r.path);
+    g_free(r.path);
+    return out;
+}
+
+msString ionFolderOpen(const char *prompt) {
+    GtkWindow *parent = s_mainWindow != NULL ? GTK_WINDOW(s_mainWindow) : NULL;
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, "Choose Folder");
+    gtk_file_dialog_set_accept_label(dialog, prompt);
+
+    OpenResult r = {0, 1, NULL};
+    gtk_file_dialog_select_folder(dialog, parent, NULL, onOpened, &r);
     ionLinuxPumpUntil(&r.done, -1);
     g_object_unref(dialog);
 

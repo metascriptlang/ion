@@ -40,7 +40,7 @@ export {
 	WindowEventFocused, WindowEventBlurred,
 	WindowEventResized, WindowEventMoved, WindowEventDestroying,
 } from "./windowManager";
-export { openFile, messageBox, MessageStyle } from "./dialog";
+export { openFile, openFolder, messageBox, MessageStyle } from "./dialog";
 export { share } from "./share";
 export { announce } from "./announce";
 export { readClipboardText, writeClipboardText } from "./clipboard";

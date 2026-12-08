@@ -23,6 +23,17 @@ msString ionFileOpen(void) {
     return runOpenPanel();
 }
 
+msString ionFolderOpen(const char *prompt) {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = NO;
+    panel.canChooseDirectories = YES;
+    panel.canCreateDirectories = YES;
+    panel.allowsMultipleSelection = NO;
+    panel.prompt = [NSString stringWithUTF8String:prompt] ?: @"";
+    if ([panel runModal] != NSModalResponseOK) return MS_EMPTY_STRING;
+    return nsStringToMs(panel.URLs.firstObject.path);
+}
+
 msString ionFileOpenWindow(IonWindowId winId) {
     (void)winId;   // reserved — see header
     return runOpenPanel();

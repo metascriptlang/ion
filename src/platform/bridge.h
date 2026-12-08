@@ -436,6 +436,10 @@ msString ionKeyName(int key);
 // next ionFileOpen call.
 msString ionFileOpen(void);
 
+// A native folder chooser whose confirm button reads `prompt`; it may create a folder. Returns the
+// chosen folder's absolute path, or "" when cancelled. Blocks like ionFileOpen.
+msString ionFolderOpen(const char *prompt);
+
 // Add every label in order, then Run: it blocks until answered and clears the labels.
 #define ION_MESSAGE_BOX_DISMISSED   (-1)
 #define ION_MESSAGE_BOX_FAILED      (-2)

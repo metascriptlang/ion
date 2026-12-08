@@ -1,6 +1,6 @@
 // Native dialogs.
 
-import { ionInit, ionFileOpen, ionMessageBoxAddButton, ionMessageBoxRun } from "./platform/bridge.h";
+import { ionInit, ionFileOpen, ionFolderOpen, ionMessageBoxAddButton, ionMessageBoxRun } from "./platform/bridge.h";
 
 // Open a native file picker (single-select, any file type). Returns the
 // selected absolute path, or "" if the user cancelled.
@@ -11,6 +11,14 @@ import { ionInit, ionFileOpen, ionMessageBoxAddButton, ionMessageBoxRun } from "
 export function openFile(): string {
 	if (ionInit() === (0 as int32)) throw new Error("openFile: the platform did not start (no display)");
 	return ionFileOpen();
+}
+
+// The system's folder chooser, its confirm button reading `prompt`; the person may create a folder
+// in it. Returns the chosen folder's absolute path, or null when cancelled. Blocks like openFile.
+export function openFolder(prompt: string): string | null {
+	if (ionInit() === (0 as int32)) throw new Error("openFolder: the platform did not start (no display)");
+	const path: string = ionFolderOpen(prompt);
+	return path === "" ? null : path;
 }
 
 // Mirror ION_MESSAGE_STYLE_* in bridge.h.
