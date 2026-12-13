@@ -19,6 +19,7 @@
 #define ION_AUDIO_E_BAD_ARGS   (-1002)
 #define ION_AUDIO_E_NOT_RUNNING (-1003)
 #define ION_AUDIO_E_BAD_STATE  (-1004)
+#define ION_AUDIO_E_WOULD_BLOCK (-1005)
 
 #define MAX_SOUNDS 64
 #define MAX_STREAMS 16
@@ -32,6 +33,7 @@ const char *ionAudioErrorName(int code) {
 	case ION_AUDIO_E_BAD_ARGS: return "audio: bad arguments";
 	case ION_AUDIO_E_NOT_RUNNING: return "audio: device stopped";
 	case ION_AUDIO_E_BAD_STATE: return "audio: wrong state for this call";
+	case ION_AUDIO_E_WOULD_BLOCK: return "audio: a web build cannot wait on a stream: write at most audioOutputFree frames, read only what is queued";
 	}
 	return ma_result_description((ma_result)code);
 }
@@ -342,12 +344,16 @@ int ionAudioOutOpen(int sampleRate, int channels, int bufferFrames) {
 	return streamOpen(0, sampleRate, channels, bufferFrames);
 }
 
-// Blocks while the ring is full. The device starts once one buffer is queued, so the
-// first callbacks never count as underruns.
+// Blocks while the ring is full; under Emscripten the device callback runs on this same thread,
+// so a write that does not fit is refused whole instead. The device starts once one buffer is
+// queued, so the first callbacks never count as underruns.
 int ionAudioOutWrite(int id, const float *samples, int frames) {
 	IonStream *st = streamAt(id, 0);
 	if (!st) return ION_AUDIO_E_BAD_HANDLE;
 	if (frames < 0) return ION_AUDIO_E_BAD_ARGS;
+#ifdef MA_EMSCRIPTEN
+	if ((ma_uint32)frames > ma_pcm_rb_available_write(&st->rb)) return ION_AUDIO_E_WOULD_BLOCK;
+#endif
 	ma_uint32 done = 0;
 	while (done < (ma_uint32)frames) {
 		ma_uint32 n = (ma_uint32)frames - done;
@@ -356,8 +362,12 @@ int ionAudioOutWrite(int id, const float *samples, int frames) {
 		if (r != MA_SUCCESS) return (int)r;
 		if (n == 0) {
 			if (st->started && ma_device_get_state(&st->dev) != ma_device_state_started) return ION_AUDIO_E_NOT_RUNNING;
+#ifdef MA_EMSCRIPTEN
+			return ION_AUDIO_E_WOULD_BLOCK;
+#else
 			ma_sleep(2);
 			continue;
+#endif
 		}
 		memcpy(dst, samples + (size_t)done * st->channels, (size_t)n * st->channels * sizeof(float));
 		ma_pcm_rb_commit_write(&st->rb, n);
@@ -371,21 +381,29 @@ int ionAudioOutWrite(int id, const float *samples, int frames) {
 	return 0;
 }
 
+int ionAudioOutFree(int id) {
+	IonStream *st = streamAt(id, 0);
+	return st ? (int)ma_pcm_rb_available_write(&st->rb) : ION_AUDIO_E_BAD_HANDLE;
+}
+
 int ionAudioOutUnderruns(int id) {
 	IonStream *st = streamAt(id, 0);
 	return st ? (int)ma_atomic_load_32(&st->missed) : ION_AUDIO_E_BAD_HANDLE;
 }
 
-// Lets the queued frames play out (bounded by the ring's length) before the device stops.
+// Lets the queued frames play out (bounded by the ring's length) before the device stops. Under
+// Emscripten nothing can play while this thread waits, so the queued frames are dropped.
 int ionAudioOutClose(int id) {
 	IonStream *st = streamAt(id, 0);
 	if (!st) return ION_AUDIO_E_BAD_HANDLE;
 	if (!st->started && ma_pcm_rb_available_read(&st->rb) > 0 && ma_device_start(&st->dev) == MA_SUCCESS) st->started = 1;
 	ma_atomic_exchange_32(&st->draining, 1);
+#ifndef MA_EMSCRIPTEN
 	if (st->started) {
 		for (int waited = 0; ma_pcm_rb_available_read(&st->rb) > 0 && waited < 2000; waited += 5) ma_sleep(5);
 		ma_sleep(60);
 	}
+#endif
 	return streamClose(st);
 }
 
@@ -406,8 +424,12 @@ int ionAudioInRead(int id, float *out, int frames) {
 		if (r != MA_SUCCESS) return (int)r;
 		if (n == 0) {
 			if (ma_device_get_state(&st->dev) != ma_device_state_started) return ION_AUDIO_E_NOT_RUNNING;
+#ifdef MA_EMSCRIPTEN
+			return ION_AUDIO_E_WOULD_BLOCK;
+#else
 			ma_sleep(2);
 			continue;
+#endif
 		}
 		memcpy(out + (size_t)done * st->channels, src, (size_t)n * st->channels * sizeof(float));
 		ma_pcm_rb_commit_read(&st->rb, n);

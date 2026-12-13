@@ -32,7 +32,7 @@ import {
 	ionAudioSoundSeek, ionAudioSoundSetVolume, ionAudioSoundSetMuted, ionAudioSoundSetLooping, ionAudioSoundSetRate,
 	ionAudioSoundPlaying, ionAudioSoundFinished, ionAudioSoundLooping, ionAudioSoundMuted,
 	ionAudioSoundVolume, ionAudioSoundRate, ionAudioSoundPositionMs, ionAudioSoundDurationMs,
-	ionAudioOutOpen, ionAudioOutWrite, ionAudioOutUnderruns, ionAudioOutClose,
+	ionAudioOutOpen, ionAudioOutWrite, ionAudioOutFree, ionAudioOutUnderruns, ionAudioOutClose,
 	ionAudioInOpen, ionAudioInRead, ionAudioInOverruns, ionAudioInClose,
 	ionAudioRecordStart, ionAudioRecordPause, ionAudioRecordResume, ionAudioRecordStop, ionAudioRecordClose,
 	ionAudioRecordRecording, ionAudioRecordDurationMs, ionAudioRecordPath,
@@ -118,7 +118,9 @@ export function openAudioOutput(sampleRate: int32, channels: int32, bufferFrames
 	return Result.ok({ id, channels });
 }
 
-// Interleaved f32 samples; blocks while the ring buffer is full.
+// Interleaved f32 samples; blocks while the ring buffer is full. A web build (--os=emcc) cannot
+// wait, since the device runs on the same thread: a write of more frames than audioOutputFree is
+// an error there and writes nothing.
 export function writeAudioOutput(stream: PcmStream, samples: float32[]): Result<void, string> {
 	if (samples.length === 0) { return Result.ok(null); }
 	if (samples.length % stream.channels !== 0) {
@@ -127,11 +129,18 @@ export function writeAudioOutput(stream: PcmStream, samples: float32[]): Result<
 	return done("writeAudioOutput", ionAudioOutWrite(stream.id, samples[0], samples.length / stream.channels));
 }
 
+// Frames writeAudioOutput takes now without waiting. A caller that writes at most this many each
+// frame or timer tick never blocks, on every platform.
+export function audioOutputFree(stream: PcmStream): Result<int32, string> {
+	return idOr("audioOutputFree", ionAudioOutFree(stream.id));
+}
+
 // Callbacks that found the ring buffer short, after the first buffer was queued.
 export function audioOutputUnderruns(stream: PcmStream): Result<int32, string> {
 	return idOr("audioOutputUnderruns", ionAudioOutUnderruns(stream.id));
 }
 
+// Lets the queued frames play out first; a web build drops them, since it cannot wait.
 export function closeAudioOutput(stream: PcmStream): Result<void, string> { return done("closeAudioOutput", ionAudioOutClose(stream.id)); }
 
 export function openAudioInput(sampleRate: int32, channels: int32, bufferFrames: int32): Result<PcmStream, string> {

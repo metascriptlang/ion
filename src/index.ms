@@ -61,7 +61,7 @@ export {
 export {
 	loadSound, unloadSound, playSound, pauseSound, stopSound, seekSound,
 	setSoundVolume, setSoundMuted, setSoundLooping, setSoundRate, soundStatus,
-	openAudioOutput, writeAudioOutput, audioOutputUnderruns, closeAudioOutput,
+	openAudioOutput, writeAudioOutput, audioOutputFree, audioOutputUnderruns, closeAudioOutput,
 	openAudioInput, readAudioInput, audioInputOverruns, closeAudioInput,
 	startRecording, pauseRecording, resumeRecording, stopRecording, closeRecording, recordingStatus,
 	SoundStatus, RecordingStatus, PcmStream,

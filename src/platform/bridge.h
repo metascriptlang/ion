@@ -628,7 +628,8 @@ double   ionAudioSoundPositionMs(int id);
 double   ionAudioSoundDurationMs(int id);
 
 int      ionAudioOutOpen(int sampleRate, int channels, int bufferFrames);
-int      ionAudioOutWrite(int id, const float *samples, int frames);   // interleaved f32; blocks while the ring is full
+int      ionAudioOutWrite(int id, const float *samples, int frames);   // interleaved f32; blocks while the ring is full, refused under Emscripten
+int      ionAudioOutFree(int id);   // frames a write takes now without waiting
 int      ionAudioOutUnderruns(int id);
 int      ionAudioOutClose(int id);
 int      ionAudioInOpen(int sampleRate, int channels, int bufferFrames);
