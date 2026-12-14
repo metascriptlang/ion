@@ -168,7 +168,7 @@ const result = await window.ion.call("greet", { name: "Sơn" });
 | `exit` | `onExitRequested`, `preventExit`: Cmd+Q, the Quit item or a quit Apple Event asks the handlers before the loop ends (macOS); `quit()` asks them from code, as Tauri's `AppHandle::exit` (every platform) |
 | `webview` | `createWebview`, `webviewNode`, `setWebviewBounds`, `forwardPointer`, `focusWebview`, `navigate`, `evalJs`, `emit`, `emitTo`, `emitAll` |
 | `input` | `onPointer`, `onKey`, `onText`, `onImePreedit`, `onFocus`, `onResize`, `onFrame` |
-| `ipc` | `listen`, `messageWebviewId`, `runLoop` (and `Handler` type) |
+| `ipc` | `listen`, `messageWebviewId`, `runLoop`, `loopEndReason` (why the last `runLoop` returned: the last window closed, a signal, `quit()`, or a quit request and on macOS its sender) (and `Handler` type) |
 | `window` | `resourcePath`, `resourceUrl`, `readResource` (the bytes of a bundled file; the one way to read an asset on Android) |
 | `command` | `command` (and `Command` type) |
 | `dialog` | `openFile`; `openFolder(prompt)` returns the chosen folder or null when cancelled (macOS `NSOpenPanel`, Windows `IFileOpenDialog` with `FOS_PICKFOLDERS`, Linux `GtkFileDialog` select-folder); `messageBox(title, message, buttons, style)` returns the pressed button's index or -1 when closed without one (macOS `NSAlert`, Windows `TaskDialogIndirect` through the Common Controls v6 manifest every Ion exe embeds, Linux `GtkAlertDialog`) |
