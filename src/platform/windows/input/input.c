@@ -515,12 +515,67 @@ void ionWindowSetOptionAsAlt(IonWindowId id, int sides) {
     (void)id; (void)sides;
 }
 
+static HCURSOR contentCursor(IonWinWindow *w) {
+    return w->imageCursor != NULL ? w->imageCursor : LoadCursorW(NULL, cursorShape(w->cursor));
+}
+
+static void applyCursor(IonWinWindow *w) {
+    if (w->tracking && ionWebView2PointerTarget(w->hwnd) == ION_WEBVIEW_INVALID) SetCursor(contentCursor(w));
+}
+
 void ionWindowSetCursor(IonWindowId id, int cursor) {
     IonWinWindow *w = ionWinWindow(id);
     if (w == NULL) return;
     w->cursor = cursor;
-    if (w->tracking && ionWebView2PointerTarget(w->hwnd) == ION_WEBVIEW_INVALID)
-        SetCursor(LoadCursorW(NULL, cursorShape(cursor)));
+    w->imageCursor = NULL;
+    applyCursor(w);
+}
+
+static HCURSOR s_imageCursors[ION_CURSOR_IMAGES];
+static int s_imageCursorCount = 0;
+
+// A 32-bit top-down DIB with straight alpha and an empty mask, as winit builds its CustomCursor.
+// Shown at its pixel size: not scaled by the monitor's DPI.
+int ionCursorCreate(const uint8_t *rgba, int width, int height, int hotX, int hotY) {
+    if (s_imageCursorCount >= ION_CURSOR_IMAGES) return -2;
+    BITMAPV5HEADER bi;
+    memset(&bi, 0, sizeof bi);
+    bi.bV5Size = sizeof bi;
+    bi.bV5Width = width;
+    bi.bV5Height = -height;
+    bi.bV5Planes = 1;
+    bi.bV5BitCount = 32;
+    bi.bV5Compression = BI_BITFIELDS;
+    bi.bV5RedMask = 0x00FF0000;
+    bi.bV5GreenMask = 0x0000FF00;
+    bi.bV5BlueMask = 0x000000FF;
+    bi.bV5AlphaMask = 0xFF000000;
+    HDC dc = GetDC(NULL);
+    uint8_t *bits = NULL;
+    HBITMAP color = CreateDIBSection(dc, (BITMAPINFO *)&bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
+    ReleaseDC(NULL, dc);
+    if (color == NULL) return -1;
+    for (int i = 0; i < width * height; i++) {
+        bits[i * 4 + 0] = rgba[i * 4 + 2];
+        bits[i * 4 + 1] = rgba[i * 4 + 1];
+        bits[i * 4 + 2] = rgba[i * 4 + 0];
+        bits[i * 4 + 3] = rgba[i * 4 + 3];
+    }
+    HBITMAP mask = CreateBitmap(width, height, 1, 1, NULL);
+    ICONINFO ii = { FALSE, (DWORD)hotX, (DWORD)hotY, mask, color };
+    HCURSOR c = mask != NULL ? (HCURSOR)CreateIconIndirect(&ii) : NULL;
+    DeleteObject(color);
+    if (mask != NULL) DeleteObject(mask);
+    if (c == NULL) return -1;
+    s_imageCursors[s_imageCursorCount] = c;
+    return s_imageCursorCount++;
+}
+
+void ionWindowSetImageCursor(IonWindowId id, int cursor) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL || cursor < 0 || cursor >= s_imageCursorCount) return;
+    w->imageCursor = s_imageCursors[cursor];
+    applyCursor(w);
 }
 
 int ionWinHandleInput(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT *result) {
@@ -542,7 +597,7 @@ int ionWinHandleInput(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam, L
         case WM_SETCURSOR: {
             if (LOWORD(lParam) != HTCLIENT) return 0;
             HCURSOR web = ionWebView2Cursor(ionWebView2PointerTarget(hwnd));
-            SetCursor(web != NULL ? web : LoadCursorW(NULL, cursorShape(w->cursor)));
+            SetCursor(web != NULL ? web : contentCursor(w));
             *result = TRUE;
             return 1;
         }

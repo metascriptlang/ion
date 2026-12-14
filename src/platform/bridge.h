@@ -136,6 +136,13 @@ void        ionWindowSetImeRect(IonWindowId id, int x, int y, int w, int h);
 #define ION_CURSOR_RESIZE_H 4
 #define ION_CURSOR_RESIZE_V 5
 void        ionWindowSetCursor(IonWindowId id, int cursor);
+// An image cursor from straight RGBA8 pixels (width * height * 4 bytes, rows from the top), shown
+// at width x height logical units with its click point at (hotX, hotY). Returns an id >= 0, -1 when
+// the platform refused the image, -2 when ION_CURSOR_IMAGES are already made. Lives until exit.
+#define ION_CURSOR_IMAGES 64
+int         ionCursorCreate(const uint8_t *rgba, int width, int height, int hotX, int hotY);
+// Shows a cursor from ionCursorCreate over the content; ionWindowSetCursor goes back to a shape.
+void        ionWindowSetImageCursor(IonWindowId id, int cursor);
 
 // Which Option keys act as Alt in the content's key records (macOS; Windows
 // and Linux have no Option key, so this is a no-op there). A key pressed with

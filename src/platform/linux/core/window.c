@@ -310,6 +310,28 @@ void ionWindowSetCursor(IonWindowId id, int cursor) {
     gtk_widget_set_cursor_from_name(st->root, name);
 }
 
+static GdkCursor *s_imageCursors[ION_CURSOR_IMAGES];
+static int s_imageCursorCount = 0;
+
+// GTK draws a texture cursor at the texture's size; how a scaled monitor sizes it is not measured.
+int ionCursorCreate(const uint8_t *rgba, int width, int height, int hotX, int hotY) {
+    if (s_imageCursorCount >= ION_CURSOR_IMAGES) return -2;
+    GBytes *bytes = g_bytes_new(rgba, (gsize)width * (gsize)height * 4);
+    GdkTexture *texture = gdk_memory_texture_new(width, height, GDK_MEMORY_R8G8B8A8, bytes, (gsize)width * 4);
+    g_bytes_unref(bytes);
+    if (texture == NULL) return -1;
+    GdkCursor *c = gdk_cursor_new_from_texture(texture, hotX, hotY, NULL);
+    g_object_unref(texture);
+    if (c == NULL) return -1;
+    s_imageCursors[s_imageCursorCount] = c;
+    return s_imageCursorCount++;
+}
+
+void ionWindowSetImageCursor(IonWindowId id, int cursor) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (st && cursor >= 0 && cursor < s_imageCursorCount) gtk_widget_set_cursor(st->root, s_imageCursors[cursor]);
+}
+
 void ionShowWindow(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return;

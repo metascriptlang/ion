@@ -251,6 +251,30 @@ void ionWindowSetCursor(IonWindowId winId, int cursor) {
     if (st && st->host) ionContentHostSetCursor(st->host, cursor);
 }
 
+static NSCursor *s_imageCursors[ION_CURSOR_IMAGES];
+static int s_imageCursorCount = 0;
+
+// The bitmap is width x height pixels and the image width x height points, so a Retina screen
+// scales it as it scales the rest of the window (winit's CustomCursor does the same).
+int ionCursorCreate(const uint8_t *rgba, int width, int height, int hotX, int hotY) {
+    if (s_imageCursorCount >= ION_CURSOR_IMAGES) return -2;
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL pixelsWide:width pixelsHigh:height bitsPerSample:8 samplesPerPixel:4
+        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+        bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:width * 4 bitsPerPixel:32];
+    if (rep == nil) return -1;
+    memcpy(rep.bitmapData, rgba, (size_t)width * (size_t)height * 4);
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(width, height)];
+    [image addRepresentation:rep];
+    s_imageCursors[s_imageCursorCount] = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(hotX, hotY)];
+    return s_imageCursorCount++;
+}
+
+void ionWindowSetImageCursor(IonWindowId winId, int cursor) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (st && st->host && cursor >= 0 && cursor < s_imageCursorCount) ionContentHostSetImageCursor(st->host, s_imageCursors[cursor]);
+}
+
 void ionWindowSetOptionAsAlt(IonWindowId winId, int sides) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (st && st->host) ionContentHostSetOptionAsAlt(st->host, sides);

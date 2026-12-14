@@ -33,6 +33,7 @@ typedef struct IonWinWindow {
     int         tracking;
     int         lastX, lastY;
     int         cursor;
+    HCURSOR     imageCursor;   // NULL: the shape in `cursor`
     int         preeditActive;
     RECT        imeRect;
     int         cellW, cellH, baseW, baseH;

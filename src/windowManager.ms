@@ -18,7 +18,7 @@ import {
     ionWindowPixelWidth, ionWindowPixelHeight,
     ionFileOpenWindow,
     ionWindowDevice, ionWindowRoot, ionWindowContentXid, ionWindowCommit,
-    ionWindowFocusContent, ionWindowSetImeRect, ionWindowSetCursor, ionWindowSetOptionAsAlt,
+    ionWindowFocusContent, ionWindowSetImeRect, ionWindowSetCursor, ionCursorCreate, ionWindowSetImageCursor, ionWindowSetOptionAsAlt,
     ionWindowSetFramePolicy, ionWindowSetFrameWhenInactive, ionWindowRequestFrame,
     ionWindowFrameRead, ionWindowFrameX, ionWindowFrameY, ionWindowFrameWidth, ionWindowFrameHeight,
     ionWindowFrameMaximized, ionWindowRestoreFrame, ionWindowSetResizeIncrements, ionWindowSetBackgroundColor,
@@ -280,6 +280,32 @@ export function commit(win: Window): void { ionWindowCommit(win.id); }
 export function focusContent(win: Window): void { ionWindowFocusContent(win.id); }
 export function setImeRect(win: Window, x: int32, y: int32, w: int32, h: int32): void { ionWindowSetImeRect(win.id, x, y, w, h); }
 export function setCursor(win: Window, cursor: int32): void { ionWindowSetCursor(win.id, cursor); }
+
+// A cursor made by createCursor; it lives until the process exits.
+export struct ImageCursor {
+	id: int32;
+}
+
+// A cursor from straight (not premultiplied) RGBA8 pixels, `width * height * 4` bytes with rows
+// from the top, its click point at (hotX, hotY) in those pixels. macOS and Linux show it at
+// width x height logical units, so a 2x screen doubles it; Windows shows it at its pixel size.
+// At most 64 are made per process.
+export function createCursor(rgba: uint8[], width: int32, height: int32, hotX: int32, hotY: int32): Result<ImageCursor, string> {
+	if (width <= 0 || height <= 0) return Result.err(`createCursor: ${width} x ${height} is not an image size`);
+	if (rgba.length !== width * height * 4) {
+		return Result.err(`createCursor: ${rgba.length} bytes, but ${width} x ${height} RGBA8 needs ${width * height * 4}`);
+	}
+	if (hotX < 0 || hotX >= width || hotY < 0 || hotY >= height) {
+		return Result.err(`createCursor: hotspot (${hotX}, ${hotY}) is outside the ${width} x ${height} image`);
+	}
+	const id = ionCursorCreate(rgba[0], width, height, hotX, hotY);
+	if (id === (-2 as int32)) return Result.err("createCursor: 64 cursors already made, the most a process holds");
+	if (id < 0) return Result.err("createCursor: the platform refused the image");
+	return Result.ok({ id });
+}
+
+// Shows `cursor` over the window's content until the next setCursor or setImageCursor.
+export function setImageCursor(win: Window, cursor: ImageCursor): void { ionWindowSetImageCursor(win.id, cursor.id); }
 // macOS only: which Option keys type as Alt (bridge.h ionWindowSetOptionAsAlt).
 export function setOptionAsAlt(win: Window, sides: int32): void { ionWindowSetOptionAsAlt(win.id, sides); }
 export function setFramePolicy(win: Window, policy: int32): void { ionWindowSetFramePolicy(win.id, policy); }

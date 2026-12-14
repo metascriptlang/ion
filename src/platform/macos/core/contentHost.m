@@ -259,6 +259,7 @@ static void installPointerMonitor(void) {
 @interface IonContentHost : NSView <NSTextInputClient>
 @property (nonatomic) IonWindowId win;
 @property (nonatomic) int cursorKind;
+@property (nonatomic, strong) NSCursor *imageCursor;
 @property (nonatomic) int optionAsAlt;
 @property (nonatomic) NSRect imeRectPx;
 @property (nonatomic, copy) NSString *marked;
@@ -320,6 +321,10 @@ static void installPointerMonitor(void) {
 }
 
 - (void)resetCursorRects {
+    if (self.imageCursor != nil) {
+        [self addCursorRect:self.bounds cursor:self.imageCursor];
+        return;
+    }
     NSCursor *c = [NSCursor arrowCursor];
     switch (self.cursorKind) {
         case ION_CURSOR_HAND:     c = [NSCursor pointingHandCursor]; break;
@@ -489,6 +494,13 @@ void ionContentHostDestroy(NSView *host) {
 void ionContentHostSetCursor(NSView *host, int cursor) {
     IonContentHost *h = (IonContentHost *)host;
     h.cursorKind = cursor;
+    h.imageCursor = nil;
+    [h.window invalidateCursorRectsForView:h];
+}
+
+void ionContentHostSetImageCursor(NSView *host, NSCursor *cursor) {
+    IonContentHost *h = (IonContentHost *)host;
+    h.imageCursor = cursor;
     [h.window invalidateCursorRectsForView:h];
 }
 
