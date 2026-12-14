@@ -4,7 +4,7 @@
 
 import {
 	createWindow, defaultOptions, windowRoot, getWindow, closeWindow, windowCount, runLoop,
-	onWindowEvent, preventClose, onExitRequested, preventExit,
+	onWindowEvent, preventClose, onExitRequested, preventExit, loopEndReason,
 	WindowEventCloseRequested, WindowEventDestroyed,
 } from "../src/index";
 import { exit } from "std/process";
@@ -74,6 +74,7 @@ function main(): int32 {
 	runLoop();
 	check(`a close nobody prevents closes the last window and ends the loop (requests ${closeRequests})`,
 		destroyedSecond && closeRequests === 2);
+	console.log(`closeVetoMacos: loopEndReason() is '${loopEndReason()}'`);
 	console.log(failures === 0 ? "closeVetoMacos: all PASS" : `closeVetoMacos: ${failures} FAIL`);
 	return failures === 0 ? 0 : 1;
 }
