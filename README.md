@@ -182,6 +182,7 @@ const result = await window.ion.call("greet", { name: "Sơn" });
 | `font` | `findSystemFonts(codepoint, { presentation, weight, italic, family })` returns `{ path, index }` of every installed font file that draws the codepoint, best first, or `[]` (macOS only) |
 | `paths` | `appIdentifier()` (bundle id on macOS, else the executable name) and `appDataDir()`, the OS data directory joined with it, as Tauri's `app_data_dir` (not created) |
 | `font` | `registerFont(path)` makes a font file the app ships nameable by the platform text stack (`UIFont`/`NSFont fontWithName:`) for this process (macOS, iOS, Windows) |
+| `window` cursor | `setCursor(win, shape)`; `createCursor(rgba, width, height, hotX, hotY)` makes an image cursor (at most 64), `setImageCursor(win, cursor)` shows it until the next `setCursor` |
 | `notify` | `notify(title, body, id, silent = false)`; `silent` shows the banner without a sound (macOS `sound` nil, Windows `NIIF_NOSOUND`, Linux `suppress-sound`) |
 | `hotkey` | `registerHotkey`, `registerHotkeyKey`, `unregisterHotkey`, `keyCodeFromName` |
 | `mods` | `ModCmd`, `ModShift`, `ModAlt`, `ModCtrl` |
