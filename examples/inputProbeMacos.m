@@ -85,6 +85,19 @@ void ipScroll(void *root, int x, int y, int unitPixels, int down, int right, int
     postCG(e);
 }
 
+// A trackpad event: `down` points with the fingers' CGScrollPhase (Began 1, Changed 2, Ended 4,
+// Cancelled 8, MayBegin 128) or the OS's CGMomentumScrollPhase (Begin 1, Continue 2, End 3).
+// Sent at once rather than posted: AppKit drops a posted momentum event before any monitor sees it.
+void ipScrollPhase(void *root, int x, int y, int down, int phase, int momentumPhase) {
+    CGEventRef e = deviceEvent(root, x, y, kCGEventScrollWheel, 0);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventIsContinuous, 1);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventPointDeltaAxis1, -down);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventScrollPhase, phase);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventMomentumPhase, momentumPhase);
+    [NSApp sendEvent:[NSEvent eventWithCGEvent:e]];
+    CFRelease(e);
+}
+
 // The window server sends mouseExited from a tracking area; a posted exit event carries that
 // area as its tracking number, which is how AppKit routes it to the area's owner.
 void ipLeave(void *root, int mods) {

@@ -14,6 +14,7 @@ void ipButton(void *root, int x, int y, int button, int mods);
 void ipMove(void *root, int x, int y, int mods);
 // `down` lines (or pixels with unitPixels) toward the user, `right` to the right.
 void ipScroll(void *root, int x, int y, int unitPixels, int down, int right, int mods);
+void ipScrollPhase(void *root, int x, int y, int down, int phase, int momentumPhase);
 // The pointer entering and leaving the content, routed through its tracking area (AppKit drops
 // an exit for an area it never saw entered).
 void ipLeave(void *root, int mods);
