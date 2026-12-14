@@ -41,6 +41,8 @@
 
 #include <errno.h>
 #include <float.h>
+#include <libproc.h>
+#include <stdio.h>
 #include <string.h>
 #include <pthread.h>
 #include <signal.h>
@@ -53,6 +55,8 @@ static int         s_last_wevt_type = 0;
 static int         s_quit = 0;
 static int         s_exitAsked = 0;
 static atomic_int  s_signalled;
+static char        s_quitSource[192];
+static char        s_endReason[192];
 static atomic_int  s_wakePending;
 static int         s_wakeTaken;
 static atomic_int  s_nudgePending;
@@ -141,7 +145,7 @@ static void *mscWatcher(void *arg) {
             abort();
         }
         if (ready.filter == EVFILT_SIGNAL) {
-            atomic_store(&s_signalled, 1);
+            atomic_store(&s_signalled, (int)ready.ident);
             usleep(10000);
             postNudge();
             continue;
@@ -163,8 +167,45 @@ static void *mscWatcher(void *arg) {
 // on every push, from whichever thread pushes. During a live resize SDL's 60 Hz timer in
 // NSRunLoopCommonModes sends an exposed event with data1 1 for the app to draw from a watch
 // (SDL_cocoawindow.m windowWillStartLiveResize:, SDL_video.c SDL_OnWindowLiveResizeUpdate).
+// AppKit takes a quit Apple Event in _handleAEQuit and terminates from a block it runs later (macOS
+// 26), where no Apple Event is current any more, so the sender is read in a handler wrapped around
+// AppKit's own, which then runs as before.
+static AEEventHandlerUPP s_appKitQuit;
+static SRefCon           s_appKitQuitRefcon;
+static char              s_quitAppleEvent[192];
+
+static OSErr onQuitAppleEvent(const AppleEvent *event, AppleEvent *reply, SRefCon refcon) {
+    (void)refcon;
+    pid_t pid = 0;
+    DescType type;
+    Size size;
+    if (AEGetAttributePtr(event, keySenderPIDAttr, typeSInt32, &type, &pid, sizeof pid, &size) != noErr) pid = 0;
+    char name[64] = "";
+    if (pid <= 0 || proc_name(pid, name, sizeof name) <= 0) strcpy(name, "unknown");
+    snprintf(s_quitAppleEvent, sizeof s_quitAppleEvent, "a quit Apple Event from pid %d (%s)", (int)pid, name);
+    return InvokeAEEventHandlerUPP(event, reply, s_appKitQuitRefcon, s_appKitQuit);
+}
+
+static void wrapQuitAppleEvent(void) {
+    if (AEGetEventHandler(kCoreEventClass, kAEQuitApplication, &s_appKitQuit, &s_appKitQuitRefcon, false) != noErr) {
+        fprintf(stderr, "[ion] no quit Apple Event handler to wrap, so loopEndReason will not name a quit's sender\n");
+        return;
+    }
+    AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(onQuitAppleEvent), 0, false);
+}
+
+static void noteQuitSource(void) {
+    if (s_quitAppleEvent[0] != 0) {
+        snprintf(s_quitSource, sizeof s_quitSource, "%s", s_quitAppleEvent);
+        s_quitAppleEvent[0] = 0;
+    } else {
+        snprintf(s_quitSource, sizeof s_quitSource, "a quit request with no Apple Event (Cmd+Q, the Quit item, or a close request on the last window)");
+    }
+}
+
 static bool nudgeOnSdlEvent(void *userdata, SDL_Event *event) {
     (void)userdata;
+    if (event->type == SDL_EVENT_QUIT && !atomic_load(&s_signalled)) noteQuitSource();
     if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1) ionMacModalPump();
     ionMacNudge();
     return true;
@@ -204,6 +245,7 @@ static void startWatcher(void) {
     if (started) return;
     started = 1;
     startModalWakers();
+    wrapQuitAppleEvent();
     if (!SDL_AddEventWatch(nudgeOnSdlEvent, NULL)) {
         fprintf(stderr, "[ion] SDL_AddEventWatch failed: %s\n", SDL_GetError());
         abort();
@@ -391,9 +433,15 @@ int ionPollEvent(void) {
     if (ion_wevt_pop(&s_last_wevt_id, &s_last_wevt_type)) return 3;
     if (ion_queue_pop()) return 2;
     if (ion_input_next()) return 4;
-    if (s_quit || ionMacAllWindowsClosed()) return 1;
+    if (s_quit || ionMacAllWindowsClosed()) {
+        int sig = atomic_load(&s_signalled);
+        if (s_quit) snprintf(s_endReason, sizeof s_endReason, "%s", sig == SIGTERM ? "SIGTERM" : "SIGINT");
+        else snprintf(s_endReason, sizeof s_endReason, "the last window closed");
+        return 1;
+    }
     if (s_exitAsked) {
         s_exitAsked = 0;
+        snprintf(s_endReason, sizeof s_endReason, "%s", s_quitSource);
         return 7;
     }
 
@@ -420,6 +468,7 @@ int ionPollEvent(void) {
     return 0;
 }
 
+msString    ionLoopEndReason(void)   { return cStringToMs(s_endReason); }
 msString    ionMessageName(void)     { return cStringToMs(ion_queue_last_name()); }
 msString    ionMessagePayload(void)  { return cStringToMs(ion_queue_last_payload()); }
 

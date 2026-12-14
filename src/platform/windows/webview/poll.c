@@ -355,5 +355,6 @@ int ionPollEvent(void) {
 IonWindowId ionWindowEventId(void)   { return s_lastWevtId; }
 int         ionWindowEventType(void) { return s_lastWevtType; }
 
+msString ionLoopEndReason(void)  { return cStringToMs(s_quit ? "WM_QUIT" : ionWindowCount() == 0 ? "the last window closed" : ""); }
 msString ionMessageName(void)    { return cStringToMs(ion_queue_last_name()); }
 msString ionMessagePayload(void) { return cStringToMs(ion_queue_last_payload()); }

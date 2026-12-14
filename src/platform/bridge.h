@@ -315,6 +315,10 @@ void         ionWebviewForwardPointer(IonWebviewId id, int kind, double x, doubl
 // ionCloseWindow unless the app prevented the close.
 int  ionPollEvent(void);
 
+// Why the loop ends, valid after ionPollEvent returned 1 or 7: "the last window closed", "SIGTERM",
+// "SIGINT", "WM_QUIT", or the source of a quit request on macOS (a quit Apple Event names its sender).
+msString ionLoopEndReason(void);
+
 // Call after msRunOnce(0), before ionPollEvent, every turn. Tells the pump
 // when msc's loop next needs to run so ionPollEvent can wake for it (Windows:
 // a timeout, plus a watcher on msc's completion port; macOS and Linux poll

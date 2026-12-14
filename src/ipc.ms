@@ -184,7 +184,7 @@ import {
 	ionMessageName, ionMessagePayload, ionMessageWebviewId,
 	ionWindowEventId, ionWindowEventType, ionWindowLabel,
 	ionInputType,
-	ionQuit,
+	ionQuit, ionLoopEndReason,
 } from "./platform/bridge.h";
 import { exec } from "std/process";
 import { dispatchWindowEvent } from "./windowManager";
@@ -255,23 +255,33 @@ function modalTurn(): void {
 	}
 }
 
+let _loopEnd = "";
+
+// Why the last runLoop returned: "quit() was called", "the last window closed", "SIGTERM",
+// "SIGINT", "WM_QUIT", or a quit request's source on macOS; "" while it runs or before.
+export function loopEndReason(): string { return _loopEnd; }
+
 // Block on the platform event loop, dispatching IPC messages to registered
 // listeners and running msc's timers and completions. Returns when the
 // user closes the window (or Cmd+Q). Tears down ion afterwards.
 export function runLoop(): void {
+	_loopEnd = "";
 	let running = true;
 	while (running) {
 		msRunOnce(0 as int32);
 		if (takeQuitRequest()) {
 			running = !dispatchExitRequested();
+			if (!running) _loopEnd = "quit() was called";
 			continue;
 		}
 		ionLoopArm();
 		const evt = ionPollEvent();
 		if (evt === 1) {
 			running = false;
+			_loopEnd = ionLoopEndReason();
 		} else if (evt === 7) {
 			running = !dispatchExitRequested();
+			if (!running) _loopEnd = ionLoopEndReason();
 		} else {
 			dispatchRecord(evt);
 		}

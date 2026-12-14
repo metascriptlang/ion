@@ -7,7 +7,7 @@
 // modules like this one don't drop them.
 
 export { resourcePath, resourceUrl, readResource } from "./window";
-export { listen, messageWebviewId, runLoop, Handler } from "./ipc";
+export { listen, messageWebviewId, runLoop, loopEndReason, Handler } from "./ipc";
 export {
 	createWebview, releaseWebview, getWebview, webviewById, webviewWindowId, webviewNode,
 	setWebviewBounds, setWebviewVisible, setWebviewTransparent,

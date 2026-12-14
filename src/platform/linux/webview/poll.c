@@ -89,6 +89,7 @@ int ionPollEvent(void) {
     return 0;
 }
 
+msString    ionLoopEndReason(void)   { return cStringToMs(ionLinuxAllWindowsClosed() ? "the last window closed" : ""); }
 msString    ionMessageName(void)     { return cStringToMs(ion_queue_last_name()); }
 msString    ionMessagePayload(void)  { return cStringToMs(ion_queue_last_payload()); }
 IonWindowId ionWindowEventId(void)   { return s_lastWevtId; }
