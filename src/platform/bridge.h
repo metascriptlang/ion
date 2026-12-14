@@ -356,7 +356,11 @@ int         ionWindowEventType(void);
 //   3 wheel   x,y = pointer; p1,p2 = dx,dy (positive = right / away from
 //             the user); key = ION_WHEEL_PIXEL: device pixels from a precise
 //             device (a trackpad), or ION_WHEEL_LINE: notches, fractional on
-//             a high-resolution wheel
+//             a high-resolution wheel; phase = ION_SCROLL_PHASE_* of the
+//             fingers on a trackpad, momentumPhase = that of the scrolling the
+//             OS goes on with after they lift (AppKit phase / momentumPhase, as
+//             winit reads them); a mouse wheel has neither. macOS only so far:
+//             Windows and Linux leave both at NONE
 //   4 key     p1 = ION_KEY_RELEASE/PRESS/REPEAT; key = ION_KEY code (W3C
 //             KeyboardEvent.code, name via ionKeyName); scancode = native;
 //             mods / consumedMods = ION_MOD_* bits; unshifted = the codepoint
@@ -386,6 +390,13 @@ int         ionWindowEventType(void);
 // The W3C WheelEvent.deltaMode values.
 #define ION_WHEEL_PIXEL 0
 #define ION_WHEEL_LINE  1
+#define ION_SCROLL_PHASE_NONE       0
+#define ION_SCROLL_PHASE_MAY_BEGIN  1
+#define ION_SCROLL_PHASE_BEGAN      2
+#define ION_SCROLL_PHASE_CHANGED    3
+#define ION_SCROLL_PHASE_STATIONARY 4
+#define ION_SCROLL_PHASE_ENDED      5
+#define ION_SCROLL_PHASE_CANCELLED  6
 
 // Linux: an asynchronous input method (fcitx5, IBus with IBUS_ENABLE_SYNC_MODE=0)
 // answers for a key after GTK's filter_keypress returned: it re-delivers the event
@@ -429,6 +440,8 @@ msString    ionInputChordText(void);
 msString    ionInputAllModsText(void);
 int         ionInputWindowsVirtualKey(void);
 int         ionInputImeHandled(void);
+int         ionInputPhase(void);
+int         ionInputMomentumPhase(void);
 // ION_INPUT_DROP: the dropped files' paths; x, y the drop point; ionInputText the dropped
 // text or URL when the drag carries no file.
 int         ionInputPathCount(void);

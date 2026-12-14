@@ -14,6 +14,8 @@ import {
 	ionInputAllModsText,
 	ionInputWindowsVirtualKey,
 	ionInputImeHandled,
+	ionInputPhase,
+	ionInputMomentumPhase,
 	ionInputPathCount,
 	ionInputPath,
 	ionKeyName,
@@ -45,6 +47,19 @@ export enum DeltaMode {
 	Line,
 }
 
+// Where a trackpad scroll is (AppKit's NSEventPhase): `phase` while fingers are on the pad,
+// `momentumPhase` while the OS keeps scrolling after they lift. A mouse wheel, and every
+// non-wheel event, has None in both. Mirrors ION_SCROLL_PHASE_* in bridge.h.
+export enum ScrollPhase {
+	None,
+	MayBegin,
+	Began,
+	Changed,
+	Stationary,
+	Ended,
+	Cancelled,
+}
+
 export struct PointerEvent {
 	window: int32;
 	kind: PointerKind;
@@ -55,6 +70,8 @@ export struct PointerEvent {
 	dx: float64;
 	dy: float64;
 	deltaMode: DeltaMode;
+	phase: ScrollPhase;
+	momentumPhase: ScrollPhase;
 	mods: BitSet<KeyMod>;
 }
 
@@ -162,6 +179,8 @@ function dispatchPointer(window: int32, kind: PointerKind): void {
 		dx: isButton ? 0.0 : ionInputP1(),
 		dy: isButton ? 0.0 : ionInputP2(),
 		deltaMode: kind === PointerKind.Wheel && ionInputKey() === (1 as int32) ? DeltaMode.Line : DeltaMode.Pixel,
+		phase: ionInputPhase() as ScrollPhase,
+		momentumPhase: ionInputMomentumPhase() as ScrollPhase,
 		mods: keyMods(ionInputMods() as int32),
 	};
 	const n = _pointerHandlers.length;

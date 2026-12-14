@@ -175,6 +175,18 @@ static IonWindowId windowIdForNSWindow(NSWindow *w) {
     return ION_WINDOW_INVALID;
 }
 
+static int scrollPhase(NSEventPhase p) {
+    switch (p) {
+        case NSEventPhaseMayBegin:   return ION_SCROLL_PHASE_MAY_BEGIN;
+        case NSEventPhaseBegan:      return ION_SCROLL_PHASE_BEGAN;
+        case NSEventPhaseChanged:    return ION_SCROLL_PHASE_CHANGED;
+        case NSEventPhaseStationary: return ION_SCROLL_PHASE_STATIONARY;
+        case NSEventPhaseEnded:      return ION_SCROLL_PHASE_ENDED;
+        case NSEventPhaseCancelled:  return ION_SCROLL_PHASE_CANCELLED;
+        default:                     return ION_SCROLL_PHASE_NONE;
+    }
+}
+
 static void handlePointer(NSEvent *e) {
     IonWindowId win = windowIdForNSWindow(e.window);
     if (win == ION_WINDOW_INVALID) return;
@@ -232,6 +244,8 @@ static void handlePointer(NSEvent *e) {
             r.p1 = -e.scrollingDeltaX * k;
             r.p2 = e.scrollingDeltaY * k;
             r.key = e.hasPreciseScrollingDeltas ? ION_WHEEL_PIXEL : ION_WHEEL_LINE;
+            r.phase = scrollPhase(e.phase);
+            r.momentumPhase = scrollPhase(e.momentumPhase);
             r.mods = modsFromEvent(e);
             pushRecord(&r);
             break;

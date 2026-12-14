@@ -39,6 +39,8 @@ typedef struct {
     unsigned    unshifted;
     int         windowsVirtualKey;
     int         imeHandled;
+    int         phase;
+    int         momentumPhase;
     const char *text;
     const char *chordText;
     const char *allModsText;

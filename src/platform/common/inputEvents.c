@@ -90,6 +90,8 @@ msString ionInputChordText(void)    { return cStringToMs(s_current.chordText); }
 msString ionInputAllModsText(void)  { return cStringToMs(s_current.allModsText); }
 int      ionInputWindowsVirtualKey(void) { return s_current.windowsVirtualKey; }
 int      ionInputImeHandled(void) { return s_current.imeHandled; }
+int      ionInputPhase(void) { return s_current.phase; }
+int      ionInputMomentumPhase(void) { return s_current.momentumPhase; }
 int      ionInputPathCount(void) { return s_current.pathCount; }
 msString ionInputPath(int i) {
     return cStringToMs(i >= 0 && i < s_current.pathCount ? s_current.paths[i] : NULL);

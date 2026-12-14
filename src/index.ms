@@ -16,7 +16,7 @@ export {
 } from "./webview";
 export {
 	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop, keyName, keyMods,
-	PointerEvent, DropEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, KeyMod,
+	PointerEvent, DropEvent, PointerKind, DeltaMode, ScrollPhase, KeyEvent, KeyAction, KeyMod,
 	PointerHandler, KeyHandler, TextHandler, PreeditHandler, FocusHandler, ResizeHandler, FrameHandler, DropHandler,
 } from "./input";
 export { onWake, WakeHandler } from "./wake";
