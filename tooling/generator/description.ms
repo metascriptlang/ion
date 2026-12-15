@@ -87,6 +87,10 @@ export struct StatusBar {
 
 const statusBarDefaults: StatusBar = { style: StatusBarStyle.Default, hidden: false };
 
+// The orientations a phone or tablet app turns to, as Godot's `window/handheld/orientation`: `Landscape`
+// is its sensor_landscape (both landscapes; Android `sensorLandscape`), `Portrait` its sensor_portrait.
+export enum Orientation { Any, Portrait, Landscape }
+
 export struct Target {
 	name: string;
 	platform: Platform;
@@ -102,6 +106,7 @@ export struct Target {
 	swiftSources: Vec<string>;
 	urlSchemes: Vec<string>;
 	statusBar: StatusBar;
+	orientation: Orientation;
 	android: AndroidSettings;
 }
 
@@ -151,27 +156,27 @@ export struct Graph {
 export function app(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Macos, arch: Arch.Arm64, deploymentTarget: "13.0",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
 	};
 }
 
 export function iosApp(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Ios, arch: Arch.Arm64, deploymentTarget: "15.0",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
 	};
 }
 
 export function androidApp(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Android, arch: Arch.Arm64, deploymentTarget: "",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
 	};
 }
 
 export function windowsApp(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Windows, arch: Arch.X64, deploymentTarget: "",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
 	};
 }

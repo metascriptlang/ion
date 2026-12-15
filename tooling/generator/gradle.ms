@@ -1,4 +1,4 @@
-import { Graph, Target, Platform, PlacedFile, platformName } from "./description";
+import { Graph, Target, Platform, PlacedFile, platformName, Orientation } from "./description";
 import { join } from "std/fs/path";
 
 export struct GeneratedFile {
@@ -464,6 +464,14 @@ function usesPermissions(declared: Vec<string>): Vec<string> {
 	return written;
 }
 
+function screenOrientation(orientation: Orientation): Vec<string> {
+	return match (orientation) {
+		Orientation.Any => [],
+		Orientation.Portrait => ["\t\t\tandroid:screenOrientation=\"sensorPortrait\""],
+		Orientation.Landscape => ["\t\t\tandroid:screenOrientation=\"sensorLandscape\""],
+	};
+}
+
 function manifest(target: Target): string {
 	return lines([
 		"<?xml version=\"1.0\" encoding=\"utf-8\"?>",
@@ -478,6 +486,7 @@ function manifest(target: Target): string {
 		"\t\t\tandroid:name=\"" + bootstrapPackage + ".MainActivity\"",
 		"\t\t\tandroid:configChanges=\"orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode\"",
 		"\t\t\tandroid:launchMode=\"singleTask\"",
+		...screenOrientation(target.orientation),
 		"\t\t\tandroid:exported=\"true\">",
 		"\t\t\t<intent-filter>",
 		"\t\t\t\t<action android:name=\"android.intent.action.MAIN\" />",

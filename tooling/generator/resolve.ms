@@ -1,6 +1,6 @@
 import {
 	Project,
-	StatusBarStyle,
+	StatusBarStyle, Orientation,
 	Graph,
 	Target,
 	BundleIdentity,
@@ -178,6 +178,9 @@ export function resolve(this project: Project): Result<Graph, string> {
 		}
 		if (target.platform != Platform.Ios && (target.statusBar.style != StatusBarStyle.Default || target.statusBar.hidden)) {
 			return Result.err("statusBar of " + quoted(target.name) + " applies to iOS targets only");
+		}
+		if (target.platform != Platform.Ios && target.platform != Platform.Android && target.orientation != Orientation.Any) {
+			return Result.err("orientation of " + quoted(target.name) + " applies to iOS and Android targets only");
 		}
 		if (target.swiftSources.length > 0 && target.platform != Platform.Ios) {
 			return Result.err("swiftSources of " + quoted(target.name) + " apply to iOS targets only");

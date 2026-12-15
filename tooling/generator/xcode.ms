@@ -1,4 +1,4 @@
-import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle } from "./description";
+import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation } from "./description";
 import { GeneratedFile } from "./gradle";
 import { join } from "std/fs/path";
 import { isDir } from "std/fs";
@@ -16,8 +16,6 @@ function id(value: int32): string {
 }
 
 function buildSettings(target: Target): string {
-	const orientations = quote("UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown " +
-		"UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight");
 	const platform = match (target.platform) {
 		Platform.Macos => "SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; " +
 			"MACOSX_DEPLOYMENT_TARGET = " + quote(target.deploymentTarget) + "; ",
@@ -26,8 +24,7 @@ function buildSettings(target: Target): string {
 			"TARGETED_DEVICE_FAMILY = \"1,2\"; " +
 			"INFOPLIST_KEY_UILaunchScreen_Generation = YES; " +
 			"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; " +
-			"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = " + orientations + "; " +
-			"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = " + orientations + "; " +
+			orientations(target.orientation) +
 			"CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; " + launchStatusBar(target.statusBar),
 		Platform.Android => "",
 		Platform.Windows => "",
@@ -39,6 +36,20 @@ function buildSettings(target: Target): string {
 		"GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = " + quote(target.name) + "; " +
 		"PRODUCT_BUNDLE_IDENTIFIER = " + quote(target.bundleId) + "; " +
 		"INFOPLIST_KEY_CFBundleDisplayName = " + quote(target.name) + ";";
+}
+
+// iPad multitasking requires all four orientations, so an app that narrows them runs full screen there.
+function orientations(orientation: Orientation): string {
+	const all = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+	const landscape = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+	const lists = match (orientation) {
+		Orientation.Any => [all, all],
+		Orientation.Portrait => ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown"],
+		Orientation.Landscape => [landscape, landscape],
+	};
+	return "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = " + quote(lists[0]) + "; " +
+		"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = " + quote(lists[1]) + "; " +
+		(orientation == Orientation.Any ? "" : "INFOPLIST_KEY_UIRequiresFullScreen = YES; ");
 }
 
 function launchStatusBar(statusBar: StatusBar): string {
