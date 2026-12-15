@@ -1,7 +1,25 @@
 import { findSystemFonts, registerFont, Presentation, FontRequest } from "../src/font";
-import { readFile } from "std/fs";
+import { readFileBytes } from "std/fs";
 
 const text: FontRequest = { presentation: Presentation.Text, weight: 400 as int32, italic: false, family: "Menlo" };
+
+const faceCounts = new Map<string, uint32>();
+
+function readFaceCount(path: string): uint32 {
+	const read = readFileBytes(path);
+	if (!read.ok) return 0 as uint32;
+	const bytes = read.value;
+	if (bytes.length < 12 || bytes[0] != 0x74 || bytes[1] != 0x74 || bytes[2] != 0x63 || bytes[3] != 0x66) return 1 as uint32;
+	return (bytes[8] as uint32) << 24 | (bytes[9] as uint32) << 16 | (bytes[10] as uint32) << 8 | (bytes[11] as uint32);
+}
+
+function faceCount(path: string): uint32 {
+	const known = faceCounts.get(path);
+	if (known != null) return known;
+	const count = readFaceCount(path);
+	faceCounts.set(path, count);
+	return count;
+}
 
 when (macos) {
 	test "a codepoint Menlo lacks is found first in STIX Two Math" {
@@ -36,14 +54,6 @@ when (macos) {
 		}
 	}
 
-	function faceCount(path: string): uint32 {
-		const read = readFile(path);
-		if (!read.ok) return 0 as uint32;
-		const bytes = read.value.asBytes();
-		if (bytes.length < 12 || bytes[0] != 0x74 || bytes[1] != 0x74 || bytes[2] != 0x63 || bytes[3] != 0x66) return 1 as uint32;
-		return (bytes[8] as uint32) << 24 | (bytes[9] as uint32) << 16 | (bytes[10] as uint32) << 8 | (bytes[11] as uint32);
-	}
-
 	test "a face of a variable font names its index in the file, not a named instance" {
 		for (const weight of [400, 700]) {
 			const faces = findSystemFonts(0x4F60 as int32, { ...text, weight: weight as int32 });
@@ -76,13 +86,6 @@ test "a missing font file does not register" {
 }
 
 when (linux) {
-	function faceCountLinux(path: string): uint32 {
-		const read = readFile(path);
-		if (!read.ok) return 0 as uint32;
-		const bytes = read.value.asBytes();
-		if (bytes.length < 12 || bytes[0] != 0x74 || bytes[1] != 0x74 || bytes[2] != 0x63 || bytes[3] != 0x66) return 1 as uint32;
-		return (bytes[8] as uint32) << 24 | (bytes[9] as uint32) << 16 | (bytes[10] as uint32) << 8 | (bytes[11] as uint32);
-	}
 	test "an emoji-presentation globe is found first in a colour emoji face" {
 		const faces = findSystemFonts(0x1F310 as int32, { ...text, presentation: Presentation.Emoji, family: "monospace" });
 		assert faces.length > 0 && faces[0].path.includes("Color");
@@ -96,7 +99,7 @@ when (linux) {
 			const faces = findSystemFonts(0x4E2D as int32, { ...text, family: "monospace", weight: weight as int32 });
 			assert faces.length > 0;
 			for (let i = 0; i < faces.length; i++) {
-				assert (faces[i].index as uint32) < faceCountLinux(faces[i].path);
+				assert (faces[i].index as uint32) < faceCount(faces[i].path);
 				for (let j = i + 1; j < faces.length; j++) {
 					assert faces[i].path != faces[j].path || faces[i].index != faces[j].index;
 				}
