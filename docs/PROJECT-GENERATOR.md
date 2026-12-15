@@ -279,6 +279,20 @@ portrait and upside down on iPad, and `sensorPortrait` on Android. A narrowed iO
 target also gets `UIRequiresFullScreen`, because iPad multitasking requires all
 four orientations.
 
+`Target.systemGestures` (`{ deferredEdges: [ScreenEdge.Bottom, ScreenEdge.Left,
+ScreenEdge.Right], homeIndicatorAutoHidden: false, immersive: false }`) restricts the
+system's edge gestures on a phone, as Godot's `display/window/ios/suppress_ui_gesture`,
+`hide_home_indicator` and its Android export's `screen/immersive_mode` do. On iOS,
+`deferredEdges` and `homeIndicatorAutoHidden` become the Info.plist keys
+`VoidDeferredSystemGestureEdges` (an array of `top`, `left`, `bottom`, `right`) and
+`VoidHomeIndicatorAutoHidden`. Void's root view controller reads them for
+`preferredScreenEdgesDeferringSystemGestures` and `prefersHomeIndicatorAutoHidden`, so a
+swipe from a deferred edge first shows the indicator and only a second one leaves. On
+Android, `immersive` makes the generated `MainActivity` hide the system bars with
+`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` (sticky immersive flags below API 30) each time
+its window gains focus. The default restricts nothing. An iOS field on an Android target,
+`immersive` on an iOS target, or an edge named twice is refused.
+
 `Target.swiftSources` (`["native/speech.swift"]`, iOS only) are Swift files the
 app calls through `@_cdecl` exports. Xcode compiles them into a static library
 target `<App>Swift`, as Tauri's iOS template compiles native sources in Xcode.
