@@ -269,6 +269,16 @@ mount, and `INFOPLIST_KEY_UIStatusBarStyle` / `INFOPLIST_KEY_UIStatusBarHidden`
 repeat it for the launch screen only. View-controller-based appearance stays on,
 so a mounted `<StatusBar>` still changes it at run time.
 
+`Target.orientation` (`Orientation.Landscape`, iOS and Android only) narrows the
+orientations a phone or tablet app turns to, as Godot's
+`window/handheld/orientation`. `Any`, the default, writes all four on iOS and no
+`screenOrientation` on Android. `Landscape` is Godot's sensor_landscape: both
+landscapes in `UISupportedInterfaceOrientations` (iPhone and iPad) and
+`android:screenOrientation="sensorLandscape"`. `Portrait` is portrait on iPhone,
+portrait and upside down on iPad, and `sensorPortrait` on Android. A narrowed iOS
+target also gets `UIRequiresFullScreen`, because iPad multitasking requires all
+four orientations.
+
 `Target.swiftSources` (`["native/speech.swift"]`, iOS only) are Swift files the
 app calls through `@_cdecl` exports. Xcode compiles them into a static library
 target `<App>Swift`, as Tauri's iOS template compiles native sources in Xcode.
