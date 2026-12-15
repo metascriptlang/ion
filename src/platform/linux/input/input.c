@@ -547,34 +547,29 @@ static void onPointer(IonLinuxWindowState *st, GtkEventController *controller, G
             pushPointer(st, ION_INPUT_MOTION, controller, px, py, dx, dy, 0);
             break;
         }
-        case GDK_SCROLL: {
-            double dx = 0, dy = 0;
-            int unit = ION_WHEEL_LINE;
-            switch (gdk_scroll_event_get_direction(ev)) {
-                case GDK_SCROLL_UP:     dy = 1; break;
-                case GDK_SCROLL_DOWN:   dy = -1; break;
-                case GDK_SCROLL_LEFT:   dx = -1; break;
-                case GDK_SCROLL_RIGHT:  dx = 1; break;
-                case GDK_SCROLL_SMOOTH: {
-                    gdk_scroll_event_get_deltas(ev, &dx, &dy);
-                    dy = -dy;
-                    if (gdk_scroll_event_get_unit(ev) == GDK_SCROLL_UNIT_SURFACE) {
-                        double scale = ionLinuxScale(st);
-                        dx *= scale;
-                        dy *= scale;
-                        unit = ION_WHEEL_PIXEL;
-                    }
-                    break;
-                }
-                default: return;
-            }
-            if (!clientPoint(st, ev, &px, &py)) return;
-            pushPointer(st, ION_INPUT_WHEEL, controller, px, py, dx, dy, unit);
-            break;
-        }
         default:
             break;
     }
+}
+
+// The wheel comes from GTK's scroll controller, as GTK's own widgets take it: on X11 through Xwayland
+// (GTK 4.22, rtx) the legacy event of a notch reads GDK_SCROLL_UP whichever way the wheel turns,
+// while the controller's deltas carry the direction. GTK's dy grows downwards, Ion's upwards.
+static gboolean onScroll(GtkEventControllerScroll *scroll, double dx, double dy, gpointer data) {
+    IonLinuxWindowState *st = (IonLinuxWindowState *)data;
+    GtkEventController *controller = GTK_EVENT_CONTROLLER(scroll);
+    GdkEvent *ev = gtk_event_controller_get_current_event(controller);
+    double px, py;
+    if (ev == NULL || !clientPoint(st, ev, &px, &py)) return FALSE;
+    int unit = ION_WHEEL_LINE;
+    if (gtk_event_controller_scroll_get_unit(scroll) == GDK_SCROLL_UNIT_SURFACE) {
+        double scale = ionLinuxScale(st);
+        dx *= scale;
+        dy *= scale;
+        unit = ION_WHEEL_PIXEL;
+    }
+    pushPointer(st, ION_INPUT_WHEEL, controller, px, py, dx, -dy, unit);
+    return FALSE;
 }
 
 static gboolean onEvent(GtkEventControllerLegacy *controller, GdkEvent *ev, gpointer data) {
@@ -692,6 +687,11 @@ void ionLinuxAttachInput(IonLinuxWindowState *st) {
     gtk_event_controller_set_propagation_phase(legacy, GTK_PHASE_CAPTURE);
     g_signal_connect(legacy, "event", G_CALLBACK(onEvent), st);
     gtk_widget_add_controller(st->window, legacy);
+
+    GtkEventController *scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+    gtk_event_controller_set_propagation_phase(scroll, GTK_PHASE_CAPTURE);
+    g_signal_connect(scroll, "scroll", G_CALLBACK(onScroll), st);
+    gtk_widget_add_controller(st->window, scroll);
 
     GtkEventController *motion = gtk_event_controller_motion_new();
     gtk_event_controller_set_propagation_phase(motion, GTK_PHASE_CAPTURE);
