@@ -182,6 +182,18 @@ export function resolve(this project: Project): Result<Graph, string> {
 		if (target.platform != Platform.Ios && target.platform != Platform.Android && target.orientation != Orientation.Any) {
 			return Result.err("orientation of " + quoted(target.name) + " applies to iOS and Android targets only");
 		}
+		const gestures = target.systemGestures;
+		if (target.platform != Platform.Ios && (gestures.deferredEdges.length > 0 || gestures.homeIndicatorAutoHidden)) {
+			return Result.err("systemGestures.deferredEdges and homeIndicatorAutoHidden of " + quoted(target.name) + " apply to iOS targets only");
+		}
+		if (target.platform != Platform.Android && gestures.immersive) {
+			return Result.err("systemGestures.immersive of " + quoted(target.name) + " applies to Android targets only");
+		}
+		for (let i = 0; i < gestures.deferredEdges.length; i++) {
+			if (gestures.deferredEdges.indexOf(gestures.deferredEdges[i]) != i) {
+				return Result.err("systemGestures.deferredEdges of " + quoted(target.name) + " names an edge twice");
+			}
+		}
 		if (target.swiftSources.length > 0 && target.platform != Platform.Ios) {
 			return Result.err("swiftSources of " + quoted(target.name) + " apply to iOS targets only");
 		}

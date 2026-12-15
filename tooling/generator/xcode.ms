@@ -1,4 +1,4 @@
-import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation } from "./description";
+import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation, ScreenEdge } from "./description";
 import { GeneratedFile } from "./gradle";
 import { join } from "std/fs/path";
 import { isDir } from "std/fs";
@@ -31,7 +31,7 @@ function buildSettings(target: Target): string {
 	};
 	const signing = target.developmentTeam == "" ? "CODE_SIGNING_ALLOWED = NO; " :
 		"CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = " + quote(target.developmentTeam) + "; ";
-	const infoPlist = plistEntries(target).length == 0 && target.urlSchemes.length == 0 ? "" : "INFOPLIST_FILE = " + quote(infoPlistFile(target)) + "; ";
+	const infoPlist = !needsInfoPlistFile(target) ? "" : "INFOPLIST_FILE = " + quote(infoPlistFile(target)) + "; ";
 	return platform + signing + infoPlist + "ENABLE_USER_SCRIPT_SANDBOXING = NO; " +
 		"GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = " + quote(target.name) + "; " +
 		"PRODUCT_BUNDLE_IDENTIFIER = " + quote(target.bundleId) + "; " +
@@ -84,7 +84,21 @@ const iosDefaultPlist: InfoPlistEntry = plistBoolean("CADisableMinimumFrameDurat
 function plistEntries(target: Target): Vec<InfoPlistEntry> {
 	let entries: Vec<InfoPlistEntry> = [...target.infoPlist];
 	if (target.platform == Platform.Ios && !target.infoPlist.some((e) => e.key == iosDefaultPlist.key)) entries.push(iosDefaultPlist);
+	if (target.systemGestures.homeIndicatorAutoHidden) entries.push(plistBoolean("VoidHomeIndicatorAutoHidden", true));
 	return entries;
+}
+
+function edgeName(edge: ScreenEdge): string {
+	return match (edge) {
+		ScreenEdge.Top => "top",
+		ScreenEdge.Left => "left",
+		ScreenEdge.Bottom => "bottom",
+		ScreenEdge.Right => "right",
+	};
+}
+
+function needsInfoPlistFile(target: Target): boolean {
+	return plistEntries(target).length > 0 || target.urlSchemes.length > 0 || target.systemGestures.deferredEdges.length > 0;
 }
 
 // Xcode merges INFOPLIST_FILE with the keys GENERATE_INFOPLIST_FILE writes; INFOPLIST_KEY_* covers a fixed set only.
@@ -92,7 +106,7 @@ export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 	let files: Vec<GeneratedFile> = [];
 	for (const target of graph.targets) {
 		const entries = plistEntries(target);
-		if (entries.length == 0 && target.urlSchemes.length == 0) continue;
+		if (!needsInfoPlistFile(target)) continue;
 		let body = "";
 		let keys: Vec<string> = [];
 		if (target.urlSchemes.length > 0) {
@@ -103,6 +117,12 @@ export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 				"\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>" + xmlText(target.bundleId) + "</string>\n" +
 				"\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n" + schemes + "\t\t\t</array>\n" +
 				"\t\t</dict>\n\t</array>\n";
+		}
+		if (target.systemGestures.deferredEdges.length > 0) {
+			keys.push("VoidDeferredSystemGestureEdges");
+			let edges = "";
+			for (const edge of target.systemGestures.deferredEdges) edges += "\t\t<string>" + edgeName(edge) + "</string>\n";
+			body += "\t<key>VoidDeferredSystemGestureEdges</key>\n\t<array>\n" + edges + "\t</array>\n";
 		}
 		for (const entry of entries) {
 			if (entry.key == "" || keys.includes(entry.key)) {

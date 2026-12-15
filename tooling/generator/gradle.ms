@@ -499,7 +499,36 @@ function manifest(target: Target): string {
 	]);
 }
 
-function mainActivity(): string {
+// Godot's screen/immersive_mode: the system bars hidden, a swipe shows them for a moment; applied again
+// whenever the window regains focus, because the system shows the bars after a dialog or a switch.
+function immersiveMethods(target: Target): Vec<string> {
+	if (!target.systemGestures.immersive) return [];
+	return [
+		"",
+		"\t@Override",
+		"\tpublic void onWindowFocusChanged(boolean hasFocus) {",
+		"\t\tsuper.onWindowFocusChanged(hasFocus);",
+		"\t\tif (hasFocus) immersive();",
+		"\t}",
+		"",
+		"\t@SuppressWarnings(\"deprecation\")",
+		"\tprivate void immersive() {",
+		"\t\tif (android.os.Build.VERSION.SDK_INT >= 30) {",
+		"\t\t\tandroid.view.WindowInsetsController bars = getWindow().getInsetsController();",
+		"\t\t\tif (bars == null) return;",
+		"\t\t\tbars.hide(android.view.WindowInsets.Type.systemBars());",
+		"\t\t\tbars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);",
+		"\t\t} else {",
+		"\t\t\tgetWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY",
+		"\t\t\t\t| android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION",
+		"\t\t\t\t| android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN",
+		"\t\t\t\t| android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);",
+		"\t\t}",
+		"\t}",
+	];
+}
+
+function mainActivity(target: Target): string {
 	return lines([
 		"package " + bootstrapPackage + ";",
 		"",
@@ -562,6 +591,7 @@ function mainActivity(): string {
 		"\t\tNativeApp.destroy();",
 		"\t\tsuper.onDestroy();",
 		"\t}",
+		...immersiveMethods(target),
 		"}",
 	]);
 }
@@ -633,7 +663,7 @@ export function gradleProject(graph: Graph, root: string, compiler: string): Res
 			path: "app/src/main/res/values/strings.xml",
 			content: lines(["<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>", "\t<string name=\"app_name\">" + xml(target.name) + "</string>", "</resources>"]),
 		},
-		{ path: bootstrapPath + "MainActivity.java", content: mainActivity() },
+		{ path: bootstrapPath + "MainActivity.java", content: mainActivity(target) },
 		{ path: bootstrapPath + "NativeApp.java", content: nativeApp() },
 	]);
 }

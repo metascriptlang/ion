@@ -91,6 +91,21 @@ const statusBarDefaults: StatusBar = { style: StatusBarStyle.Default, hidden: fa
 // is its sensor_landscape (both landscapes; Android `sensorLandscape`), `Portrait` its sensor_portrait.
 export enum Orientation { Any, Portrait, Landscape }
 
+export enum ScreenEdge { Top, Left, Bottom, Right }
+
+// The system's edge gestures on a phone, as Godot's display/window/ios/suppress_ui_gesture and
+// hide_home_indicator and its Android export's screen/immersive_mode. iOS: a swipe from a deferred
+// edge first shows the home indicator and a second one leaves (Info.plist VoidDeferredSystemGestureEdges
+// and VoidHomeIndicatorAutoHidden, read by Void's root view controller). Android: the system bars are
+// hidden and a swipe shows them for a moment (the generated activity applies it).
+export struct SystemGestures {
+	deferredEdges: Vec<ScreenEdge>;
+	homeIndicatorAutoHidden: boolean;
+	immersive: boolean;
+}
+
+const systemGesturesDefaults: SystemGestures = { deferredEdges: [], homeIndicatorAutoHidden: false, immersive: false };
+
 export struct Target {
 	name: string;
 	platform: Platform;
@@ -107,6 +122,7 @@ export struct Target {
 	urlSchemes: Vec<string>;
 	statusBar: StatusBar;
 	orientation: Orientation;
+	systemGestures: SystemGestures;
 	android: AndroidSettings;
 }
 
@@ -156,27 +172,27 @@ export struct Graph {
 export function app(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Macos, arch: Arch.Arm64, deploymentTarget: "13.0",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
 
 export function iosApp(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Ios, arch: Arch.Arm64, deploymentTarget: "15.0",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
 
 export function androidApp(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Android, arch: Arch.Arm64, deploymentTarget: "",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
 
 export function windowsApp(this typeof Target, name: string, entry: string): Target {
 	return {
 		name, entry, platform: Platform.Windows, arch: Arch.X64, deploymentTarget: "",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
