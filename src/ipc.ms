@@ -120,6 +120,8 @@ when (linux) {
 	@passL(gtkLibs);
 	// XGrabKey, XSendEvent and XKeysymToKeycode live in libX11; gtk4's pkg-config does not name it.
 	@passL("-lX11");
+	// XShapeCombineRectangles, which makes the content window input-transparent, lives in libXext.
+	@passL("-lXext");
 }
 
 when (windows) {

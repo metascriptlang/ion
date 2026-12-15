@@ -2,6 +2,7 @@
 
 #include <gdk/x11/gdkx.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
 #include <math.h>
 
 // gdk_x11_*_get_xid and get_xdisplay are deprecated since GTK 4.18 with no replacement.
@@ -43,6 +44,10 @@ unsigned long ionLinuxX11CreateContent(GtkWidget *window) {
     XSetWindowAttributes none = {0};
     Window xid = XCreateWindow(dpy, gdk_x11_surface_get_xid(surface), 0, 0, 1, 1, 0, CopyFromParent,
                                InputOutput, CopyFromParent, 0, &none);
+    // An empty input shape: the content draws but never takes the pointer, which would otherwise sit in
+    // this child, so each wheel notch crossed through an implicit grab and GtkEventControllerScroll
+    // never emitted (rtx, KDE/Xwayland, GTK 4.22.4, measured by ur-core 2026-12-16).
+    XShapeCombineRectangles(dpy, xid, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
     XMapWindow(dpy, xid);
     XFlush(dpy);
     return xid;

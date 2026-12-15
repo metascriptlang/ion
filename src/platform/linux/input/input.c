@@ -133,12 +133,14 @@ void ionLinuxPushResize(IonLinuxWindowState *st, int logicalW, int logicalH) {
 
 // Event positions are in surface coordinates; the root sits below the titlebar. A wheel notch
 // carries none (GTK 4.22 on X11 through Xwayland: gdk_event_get_position is FALSE), so it is
-// placed where the event's device is on the surface.
+// placed where the seat's pointer is on the surface. The seat's logical pointer, not the event's
+// device: GTK's discrete scroll names the physical device (gdkdevicemanager-xi2.c:1657 @4.22.4), and
+// XIQueryPointer on it fails with XI_BadDevice, which ends the app.
 static int clientPoint(IonLinuxWindowState *st, GdkEvent *ev, double *px, double *py) {
     double sx, sy, ox = 0, oy = 0;
     if (!gdk_event_get_position(ev, &sx, &sy)) {
         GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(st->window));
-        GdkDevice *device = gdk_event_get_device(ev);
+        GdkDevice *device = gdk_seat_get_pointer(gdk_display_get_default_seat(gtk_widget_get_display(st->window)));
         if (surface == NULL || device == NULL ||
             !gdk_surface_get_device_position(surface, device, &sx, &sy, NULL)) return 0;
     }
