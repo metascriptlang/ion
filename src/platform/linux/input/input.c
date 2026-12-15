@@ -131,10 +131,17 @@ void ionLinuxPushResize(IonLinuxWindowState *st, int logicalW, int logicalH) {
     ion_input_push_record(&r);
 }
 
-// Event positions are in surface coordinates; the root sits below the titlebar.
+// Event positions are in surface coordinates; the root sits below the titlebar. A wheel notch
+// carries none (GTK 4.22 on X11 through Xwayland: gdk_event_get_position is FALSE), so it is
+// placed where the event's device is on the surface.
 static int clientPoint(IonLinuxWindowState *st, GdkEvent *ev, double *px, double *py) {
     double sx, sy, ox = 0, oy = 0;
-    if (!gdk_event_get_position(ev, &sx, &sy)) return 0;
+    if (!gdk_event_get_position(ev, &sx, &sy)) {
+        GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(st->window));
+        GdkDevice *device = gdk_event_get_device(ev);
+        if (surface == NULL || device == NULL ||
+            !gdk_surface_get_device_position(surface, device, &sx, &sy, NULL)) return 0;
+    }
     gtk_native_get_surface_transform(GTK_NATIVE(st->window), &ox, &oy);
     graphene_point_t in = GRAPHENE_POINT_INIT((float)(sx - ox), (float)(sy - oy));
     graphene_point_t out;
