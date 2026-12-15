@@ -1,4 +1,4 @@
-import { Project, Target, Platform, StatusBarStyle, plistBoolean, plistString } from "../description";
+import { Project, Target, Platform, StatusBarStyle, Orientation, plistBoolean, plistString } from "../description";
 import { bundlePrefix } from "../plugins";
 import { resolve } from "../resolve";
 import { gradleProject, GeneratedFile, nativeLibrary } from "../gradle";
@@ -251,6 +251,34 @@ function statusBarDeclared(): void {
 	check(!graph.ok && graph.error == "statusBar of 'Desk' applies to iOS targets only", "a macOS status bar is refused" + (graph.ok ? "" : ": " + graph.error));
 }
 statusBarDeclared();
+function orientationDeclared(): void {
+	const files = (target: Target): Vec<GeneratedFile> => {
+		const graph = resolve({ name: "Mobile", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+		if (!graph.ok) return [];
+		const rendered = renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+		return rendered.ok ? rendered.value : [];
+	};
+	const both = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+	const phone = Target.iosApp("Phone", "main.ms");
+	const plain = file(files(phone), "Mobile.xcodeproj/project.pbxproj");
+	check(plain.includes("INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown " + both + "\"; ") &&
+		!plain.includes("UIRequiresFullScreen"), "an iOS target turns to all four orientations by default");
+	const wide = file(files({ ...phone, orientation: Orientation.Landscape }), "Mobile.xcodeproj/project.pbxproj");
+	check(wide.includes("INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"" + both + "\"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"" + both + "\"; INFOPLIST_KEY_UIRequiresFullScreen = YES; "),
+		"a landscape iOS target lists both landscapes and runs full screen on iPad");
+	const tall = file(files({ ...phone, orientation: Orientation.Portrait }), "Mobile.xcodeproj/project.pbxproj");
+	check(tall.includes("_iPhone = \"UIInterfaceOrientationPortrait\"; ") && tall.includes("_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown\"; "),
+		"a portrait iOS target");
+	const droid = Target.androidApp("Droid", "main.ms");
+	check(!file(files(droid), "app/src/main/AndroidManifest.xml").includes("screenOrientation"), "an Android target turns freely by default");
+	check(file(files({ ...droid, orientation: Orientation.Landscape }), "app/src/main/AndroidManifest.xml").includes("android:screenOrientation=\"sensorLandscape\""),
+		"a landscape Android target is sensorLandscape");
+	check(file(files({ ...droid, orientation: Orientation.Portrait }), "app/src/main/AndroidManifest.xml").includes("android:screenOrientation=\"sensorPortrait\""),
+		"a portrait Android target is sensorPortrait");
+	const graph = resolve({ name: "Desk", targets: [{ ...Target.app("Desk", "main.ms"), orientation: Orientation.Landscape }], plugins: [bundlePrefix("dev.ion")] });
+	check(!graph.ok && graph.error == "orientation of 'Desk' applies to iOS and Android targets only", "a macOS orientation is refused" + (graph.ok ? "" : ": " + graph.error));
+}
+orientationDeclared();
 function urlSchemesDeclared(): void {
 	const rendered = (target: Target): Result<Vec<GeneratedFile>, string> => {
 		const graph = resolve({ name: "Mobile", targets: [target], plugins: [bundlePrefix("dev.ion")] });
