@@ -1,4 +1,4 @@
-import { Project, Target, Platform, StatusBarStyle, Orientation, plistBoolean, plistString } from "../description";
+import { Project, Target, Platform, StatusBarStyle, Orientation, ScreenEdge, SystemGestures, plistBoolean, plistString } from "../description";
 import { bundlePrefix } from "../plugins";
 import { resolve } from "../resolve";
 import { gradleProject, GeneratedFile, nativeLibrary } from "../gradle";
@@ -279,6 +279,39 @@ function orientationDeclared(): void {
 	check(!graph.ok && graph.error == "orientation of 'Desk' applies to iOS and Android targets only", "a macOS orientation is refused" + (graph.ok ? "" : ": " + graph.error));
 }
 orientationDeclared();
+function systemGesturesDeclared(): void {
+	const files = (target: Target): Vec<GeneratedFile> => {
+		const graph = resolve({ name: "Mobile", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+		if (!graph.ok) return [];
+		const rendered = renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+		return rendered.ok ? rendered.value : [];
+	};
+	const refused = (target: Target): string => {
+		const graph = resolve({ name: "Mobile", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+		return graph.ok ? "resolved" : graph.error;
+	};
+	const phone = Target.iosApp("Phone", "main.ms");
+	const plain = file(files(phone), "Phone-Info.plist");
+	check(!plain.includes("VoidDeferredSystemGestureEdges") && !plain.includes("VoidHomeIndicatorAutoHidden"), "an iOS target defers no edge by default");
+	const deferred = files({ ...phone, systemGestures: { deferredEdges: [ScreenEdge.Bottom, ScreenEdge.Left, ScreenEdge.Right], homeIndicatorAutoHidden: true, immersive: false } });
+	const plist = file(deferred, "Phone-Info.plist");
+	check(plist.includes("\t<key>VoidDeferredSystemGestureEdges</key>\n\t<array>\n\t\t<string>bottom</string>\n\t\t<string>left</string>\n\t\t<string>right</string>\n\t</array>\n"),
+		"deferred edges are an Info.plist array in the order given");
+	check(plist.includes("\t<key>VoidHomeIndicatorAutoHidden</key>\n\t<true/>\n"), "an auto-hidden home indicator is an Info.plist boolean");
+	const edgesOnly = files({ ...phone, infoPlist: [], systemGestures: { deferredEdges: [ScreenEdge.Bottom], homeIndicatorAutoHidden: false, immersive: false } });
+	check(file(edgesOnly, "Mobile.xcodeproj/project.pbxproj").includes("INFOPLIST_FILE = "), "deferred edges alone make the target carry its Info.plist");
+	const droid = Target.androidApp("Droid", "main.ms");
+	check(!file(files(droid), "app/src/main/java/dev/metascript/app/MainActivity.java").includes("immersive"), "an Android target keeps its system bars by default");
+	const activity = file(files({ ...droid, systemGestures: { deferredEdges: [], homeIndicatorAutoHidden: false, immersive: true } }), "app/src/main/java/dev/metascript/app/MainActivity.java");
+	check(activity.includes("public void onWindowFocusChanged(boolean hasFocus) {") && activity.includes("bars.hide(android.view.WindowInsets.Type.systemBars());") &&
+		activity.includes("BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE") && activity.includes("SYSTEM_UI_FLAG_IMMERSIVE_STICKY"),
+		"an immersive Android activity hides the system bars on focus, transient by swipe");
+	const edgesOnDroid: SystemGestures = { deferredEdges: [ScreenEdge.Bottom], homeIndicatorAutoHidden: false, immersive: false };
+	check(refused({ ...droid, systemGestures: edgesOnDroid }) == "systemGestures.deferredEdges and homeIndicatorAutoHidden of 'Droid' apply to iOS targets only", "deferred edges on Android are refused");
+	check(refused({ ...phone, systemGestures: { deferredEdges: [], homeIndicatorAutoHidden: false, immersive: true } }) == "systemGestures.immersive of 'Phone' applies to Android targets only", "immersive on iOS is refused");
+	check(refused({ ...phone, systemGestures: { deferredEdges: [ScreenEdge.Left, ScreenEdge.Left], homeIndicatorAutoHidden: false, immersive: false } }) == "systemGestures.deferredEdges of 'Phone' names an edge twice", "an edge named twice is refused");
+}
+systemGesturesDeclared();
 function urlSchemesDeclared(): void {
 	const rendered = (target: Target): Result<Vec<GeneratedFile>, string> => {
 		const graph = resolve({ name: "Mobile", targets: [target], plugins: [bundlePrefix("dev.ion")] });
