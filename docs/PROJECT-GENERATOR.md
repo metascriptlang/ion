@@ -106,8 +106,11 @@ export const project: Project = {
   slot root), and a file keeps only its basename: `directory + "/" + basename`.
 - A slice file is a path relative to the manifest's directory, or absolute; a plugin
   uses an absolute path for files inside Ion. A missing file stops `generate`.
-- `assets` is the same mechanism: each entry is a `Resources` placement that keeps its
-  relative path. On Android the build copies each entry into the APK's assets (a
+- `assets` is the same mechanism: each entry is a `Resources` placement. A path keeps its
+  place, and `{ source: "out/mobile/assets", destination: "assets" }` puts a file or
+  directory elsewhere in the bundle, as the map form of Tauri's `bundle.resources` does.
+  An Xcode copy phase keeps the source's name, so an entry whose last name changes is
+  copied by a `ditto` script phase instead. On Android the build copies each entry into the APK's assets (a
   generated `copyIonAssets<Variant>` task registered as the variant's assets), and an
   app reads one with `readResource(path)` from `src/window.ms`, because an APK asset
   is no file: `resourcePath()` there is `/android_asset`. `MainActivity` hands
