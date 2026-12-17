@@ -152,9 +152,13 @@ project.ms
 `tooling/generator/description.ms` owns the public value model.
 `resolve.ms` validates names, duplicate targets, missing dependencies, cycles
 and bundle identities. `xcode.ms` is the platform emitter. `generate.ms`
-validates filesystem inputs, renders everything before writing and refuses to
-touch an existing output directory; missing parent directories of the output
-are created. `evaluator.ms` is the orchestration entry point behind
+validates filesystem inputs and renders everything before writing; missing parent
+directories of the output are created. An output directory an earlier generation
+wrote, marked by its `.ionGenerated` list, is updated in place: only files whose
+content changed are written, files the manifest no longer produces are removed, and
+everything else, build caches included, stays. Any other existing directory is
+refused, and so is every existing output of a Windows target, whose `bin/` would
+keep a file dropped from the manifest. `evaluator.ms` is the orchestration entry point behind
 `ion generate` (`cli/main.ms`): it creates a temporary evaluator module and
 invokes `msc run --target=raiser` for the manifest, resolver, plugins and
 emitter.
@@ -206,7 +210,7 @@ Both arguments are optional: the manifest defaults to `project.ms` in the
 current directory and the output to `out/xcode` beside the manifest. The
 compiler is the `msc` on `PATH` unless `MSC` names another one. The generator
 sources are the ones of the checkout `ion` was installed from. The output path
-must not exist. A successful generation writes:
+must not exist or must be an earlier generation's. A successful generation writes:
 
 ```text
 /private/tmp/ion-generated/
@@ -437,7 +441,8 @@ byte for byte. Why the shape is what it is:
   `aarch64-linux-android<minSdk>-clang` wrapper, found through AGP's
   `ndkDirectory`. It works in `app/build/metascript/<variant>` and writes
   `lib` + `nativeLibrary` + `.so` into a generated `jniLibs` directory. The
-  task is never up to date: msc's cache decides what to rebuild. Release adds
+  task is never up to date: msc's cache decides what to rebuild, and the library of
+  the last build stays in place so that an unchanged one is not linked again. Release adds
   `--release --strip`. When msc fails, the task deletes its own output and that
   variant's APK and AAB output directories, so no runnable stale package
   survives. Gradle holds no C source, header list, CMake or prebuilt archive.
@@ -492,12 +497,14 @@ byte for byte. Why the shape is what it is:
 
   The path resolves beside the calling module; a directory without
   `build.gradle` fails the compile. Gradle fixes its project list before any
-  task runs, so the generated `settings.gradle` runs the pinned
-  `msc check <entry> --os=android --cpu=arm64 -d:ionAndroidLibraries=<file>` on
-  every invocation. `check` expands the macro each time and never reports up
-  to date, and the list starts empty each time, so a removed call drops its
-  module on the next build with no clean. A source that does not type-check
-  therefore fails configuration, not only the native task. Each declared
+  task runs, so the generated `settings.gradle` needs the list first: without one it
+  runs the pinned `msc check <entry> --os=android --cpu=arm64 -d:ionAndroidLibraries=<file>`,
+  and later builds reuse `build/metascript/androidLibraries.txt`. Every `msc build`
+  expands the macro and records the list again, so the native task compares the two.
+  When a call was added or removed it stores the new list and fails with `the
+  androidLibrary declarations changed …; run the build again`, because that run's
+  projects are already fixed. A listed directory that is gone makes the settings check
+  again. Each declared
   directory becomes a Gradle project built in place, with its build output
   under the root `build/androidLibraries/`; the app depends on every one, and
   the target's compileSdk, minSdk and Java level apply to it. javac errors name
