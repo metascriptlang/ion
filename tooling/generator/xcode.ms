@@ -1,6 +1,6 @@
-import { Graph, Target, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation, ScreenEdge } from "./description";
+import { Graph, Target, PlacedFile, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation, ScreenEdge } from "./description";
 import { GeneratedFile } from "./gradle";
-import { join } from "std/fs/path";
+import { join, basename } from "std/fs/path";
 import { isDir } from "std/fs";
 
 export function shellQuote(value: string): string {
@@ -198,6 +198,16 @@ function destinationDirectory(destination: string): string {
 	return slash < 0 ? "" : destination.slice(0, slash);
 }
 
+// An Xcode copy phase keeps the source's name.
+function renamed(placed: PlacedFile): boolean {
+	return placed.slot == Slot.Resources && basename(placed.source) != basename(placed.destination);
+}
+
+function renamingCopy(placed: PlacedFile, root: string): string {
+	return "set -eu\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"/" + shellQuote(placed.destination) +
+		"\nrm -rf \"$to\"\nditto " + shellQuote(join(root, placed.source)) + " \"$to\"\n";
+}
+
 struct CopyPhases {
 	objects: string;
 	phases: string;
@@ -210,11 +220,18 @@ function copyPhases(graph: Graph, target: Target, root: string, index: int32): C
 	let ordinal: int32 = 0;
 	for (const placed of graph.files) {
 		if (placed.target != target.name) continue;
+		if (renamed(placed)) {
+			const phaseId = id(800000 + index * 1000 + ordinal);
+			ordinal += 1;
+			result.phases += phaseId + ",";
+			result.objects += `${phaseId} = { isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = (); alwaysOutOfDate = 1; name = ${quote("Copy " + placed.destination)}; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = ${quote(renamingCopy(placed, root))}; };\n`;
+			continue;
+		}
 		const key = slotName(placed.slot) + "|" + destinationDirectory(placed.destination);
 		if (groups.includes(key)) continue;
 		let members = "";
 		for (const member of graph.files) {
-			if (member.target != target.name) continue;
+			if (member.target != target.name || renamed(member)) continue;
 			if (slotName(member.slot) + "|" + destinationDirectory(member.destination) != key) continue;
 			const buildFileId = id(300000 + index * 1000 + ordinal);
 			const referenceId = id(400000 + index * 1000 + ordinal);

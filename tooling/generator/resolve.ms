@@ -11,6 +11,7 @@ import {
 	platformName,
 	archName,
 	slotName,
+	assetCopy,
 } from "./description";
 import { basename } from "std/fs/path";
 
@@ -265,11 +266,15 @@ export function resolve(this project: Project): Result<Graph, string> {
 	}
 	for (const target of graph.targets) {
 		for (const asset of target.assets) {
-			if (!validRelativePath(asset)) {
-				return Result.err("asset of " + quoted(target.name) + " must be a relative path inside the source directory: " + asset);
+			const copy = assetCopy(asset);
+			if (!validRelativePath(copy.source)) {
+				return Result.err("asset of " + quoted(target.name) + " must be a relative path inside the source directory: " + copy.source);
+			}
+			if (!validRelativePath(copy.destination)) {
+				return Result.err("destination of asset " + quoted(copy.source) + " of " + quoted(target.name) + " must be a relative path inside the bundle: " + copy.destination);
 			}
 			for (const platform of target.destinations) {
-				try recordFile(graph, { owner: "manifest", target: target.name, platform, slot: Slot.Resources, source: asset, destination: asset });
+				try recordFile(graph, { owner: "manifest", target: target.name, platform, slot: Slot.Resources, source: copy.source, destination: copy.destination });
 			}
 		}
 	}

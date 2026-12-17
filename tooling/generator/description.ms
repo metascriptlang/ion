@@ -106,6 +106,23 @@ export struct SystemGestures {
 
 const systemGesturesDefaults: SystemGestures = { deferredEdges: [], homeIndicatorAutoHidden: false, immersive: false };
 
+export struct AssetCopy {
+	source: string;
+	destination: string;
+}
+
+// A file or directory the app ships: a path keeps its place in the bundle, an AssetCopy names another,
+// as Tauri's `bundle.resources` takes a list or a map of source to target.
+export type Asset = string | AssetCopy;
+
+export function assetCopy(asset: Readonly<Asset>): AssetCopy {
+	return typeof asset == "string" ? { source: asset, destination: asset } : { source: asset.source, destination: asset.destination };
+}
+
+export function toJSON(this asset: Readonly<Asset>): AssetCopy {
+	return assetCopy(asset);
+}
+
 // `destinations` are the platforms one target is generated for, as Tuist's `destinations`: they share
 // its name, bundle identity, entry and assets. A field one platform alone has (`developmentTeam`,
 // `deploymentTarget`, `infoPlist` on Apple's, `android` on Android) is read by that platform only.
@@ -117,7 +134,7 @@ export struct Target {
 	entry: string;
 	bundleId: string;
 	dependencies: Vec<string>;
-	assets: Vec<string>;
+	assets: Vec<Asset>;
 	files: Vec<Placement>;
 	developmentTeam: string;
 	infoPlist: Vec<InfoPlistEntry>;

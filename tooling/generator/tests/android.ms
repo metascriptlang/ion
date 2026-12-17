@@ -457,4 +457,28 @@ function androidAssets(): void {
 	check(file(rendered.value, "app/ionAssets.c").includes("Java_dev_metascript_app_NativeApp_assets(JNIEnv *env, jclass cls, jobject assets)"), "the generated C implements the native method");
 }
 androidAssets();
+function assetsUnderAnotherName(): void {
+	const game: Target = { ...Target.mobileApp("Game", "main.ms"), assets: ["index.html", { source: "out/mobile/assets", destination: "assets" }, { source: "web/build", destination: "www" }] };
+	const describe = (target: Target): Project => ({ name: "Game", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+	const graph = resolve(describe(game));
+	if (!graph.ok) {
+		check(false, "an asset with its own destination resolves: " + graph.error);
+		return;
+	}
+	const rendered = renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+	if (!rendered.ok) {
+		check(false, "an asset with its own destination renders: " + rendered.error);
+		return;
+	}
+	check(file(rendered.value, "app/build.gradle").includes("def ionAssetPlacements = ['index.html': '/source/index.html', 'assets': '/source/out/mobile/assets', 'www': '/source/web/build']"), "Android places each asset at its destination");
+	const pbx = file(rendered.value, "Game.xcodeproj/project.pbxproj");
+	check(pbx.includes("path = \"/source/out/mobile/assets\"; sourceTree = \"<absolute>\""), "Xcode copies a source that already has the destination's name");
+	check(pbx.includes("$UNLOCALIZED_RESOURCES_FOLDER_PATH\\\"/'www'\\nrm -rf \\\"$to\\\"\\nditto '/source/web/build'"), "Xcode copies a renamed source with ditto");
+	check(!pbx.includes("path = \"/source/web/build\""), "a renamed source is in no copy phase");
+	const outside = resolve(describe({ ...game, assets: [{ source: "a.txt", destination: "../b.txt" }] }));
+	check(!outside.ok && outside.error == "destination of asset 'a.txt' of 'Game' must be a relative path inside the bundle: ../b.txt", "a destination outside the bundle is refused");
+	const clash = resolve(describe({ ...game, assets: ["a.txt", { source: "b.txt", destination: "a.txt" }] }));
+	check(!clash.ok && clash.error == "file conflict for 'Game': manifest places 'a.txt' at Resources 'a.txt', manifest places 'b.txt' at Resources 'a.txt'", "two sources for one destination are refused");
+}
+assetsUnderAnotherName();
 console.log("android: " + passed.toString() + " assertions passed");

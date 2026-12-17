@@ -1,4 +1,4 @@
-import { Graph, Target, PlacedFile, Platform, Arch, Slot, platformName, archName } from "./description";
+import { Graph, Target, PlacedFile, Platform, Arch, Slot, platformName, archName, assetCopy } from "./description";
 import { join } from "std/fs/path";
 import { GeneratedFile } from "./gradle";
 
@@ -134,7 +134,7 @@ function vcxproj(target: Target, root: string): string {
 		"  <ItemGroup>",
 		"    <None Include=\"" + xml(windowsPath(root + "/" + target.entry)) + "\" />",
 	]);
-	for (const asset of target.assets) out.push("    <None Include=\"" + xml(windowsPath(root + "/" + asset)) + "\" />");
+	for (const asset of target.assets) out.push("    <None Include=\"" + xml(windowsPath(root + "/" + assetCopy(asset).source)) + "\" />");
 	out = out.concat([
 		"    <None Include=\"" + target.name + ".rc\" />",
 		"    <None Include=\"" + target.name + ".manifest\" />",
