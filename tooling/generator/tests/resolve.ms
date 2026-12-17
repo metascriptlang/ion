@@ -103,7 +103,7 @@ if (mobileGraph.ok) {
 	const rendered = xcodeProject(mobileGraph.value, "/source path", "/compiler path/msc");
 	check(rendered.ok, "resolved iOS graph emits an Xcode application");
 	check(
-		mobileGraph.value.targets[0].platform == Platform.Ios &&
+		mobileGraph.value.targets[0].platform() == Platform.Ios &&
 			mobileGraph.value.targets[0].deploymentTarget == "16.0",
 		"resolution preserves declared iOS SDK and minimum",
 	);

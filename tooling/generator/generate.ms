@@ -14,7 +14,7 @@ function makeDirectories(path: string): Result<void, string> {
 
 function has(graph: Graph, platform: Platform): boolean {
 	for (const target of graph.targets) {
-		if (target.platform == platform) return true;
+		if (target.platform() == platform) return true;
 	}
 	return false;
 }
@@ -22,7 +22,7 @@ function has(graph: Graph, platform: Platform): boolean {
 function platformGraph(graph: Graph, android: boolean): Graph {
 	let result: Graph = { name: graph.name, targets: [], identities: [], files: [] };
 	for (const target of graph.targets) {
-		if ((target.platform == Platform.Android) == android) result.targets.push(target);
+		if ((target.platform() == Platform.Android) == android) result.targets.push(target);
 	}
 	const kept = (name: string): boolean => {
 		for (const target of result.targets) {
@@ -34,7 +34,7 @@ function platformGraph(graph: Graph, android: boolean): Graph {
 		if (kept(identity.target)) result.identities.push(identity);
 	}
 	for (const placed of graph.files) {
-		if (kept(placed.target)) result.files.push(placed);
+		if ((placed.platform == Platform.Android) == android) result.files.push(placed);
 	}
 	return result;
 }

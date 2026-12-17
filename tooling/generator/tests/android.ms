@@ -47,7 +47,7 @@ function file(files: Vec<GeneratedFile>, path: string): string {
 }
 
 const app = Target.androidApp("Mobile", "main.ms");
-check(app.platform == Platform.Android, "androidApp selects Android");
+check(app.platform() == Platform.Android, "androidApp selects Android");
 check(app.android.minSdk == 24 && app.android.compileSdk == 36 && app.android.targetSdk == 36, "SDK defaults");
 check(app.android.ndkVersion == "28.0.13004108" && app.android.abi == "arm64-v8a", "NDK and ABI defaults");
 check(app.android.javaVersion == 17, "Java default");
@@ -392,6 +392,52 @@ function swiftSourcesDeclared(): void {
 }
 swiftSourcesDeclared();
 mixedProject();
+function oneTargetOnBothPhones(): void {
+	const game: Target = {
+		...Target.mobileApp("UnderRealm", "src/mobile.ms"),
+		assets: ["assets"],
+		developmentTeam: "TEAM123456",
+		orientation: Orientation.Landscape,
+		systemGestures: { deferredEdges: [ScreenEdge.Bottom], homeIndicatorAutoHidden: false, immersive: true },
+	};
+	const describe = (target: Target): Project => ({ name: "UnderRealm", targets: [target], plugins: [bundlePrefix("dev.underrealm")] });
+	const graph = resolve(describe(game));
+	if (!graph.ok) {
+		check(false, "one target with two destinations resolves: " + graph.error);
+		return;
+	}
+	check(graph.value.identities.length == 1, "both platforms share one bundle identity");
+	const rendered = renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+	if (!rendered.ok) {
+		check(false, "one target renders for both platforms: " + rendered.error);
+		return;
+	}
+	const pbx = file(rendered.value, "UnderRealm.xcodeproj/project.pbxproj");
+	const gradle = file(rendered.value, "app/build.gradle");
+	const activity = file(rendered.value, "app/src/main/java/dev/metascript/app/MainActivity.java");
+	const plist = file(rendered.value, "UnderRealm-Info.plist");
+	check(pbx.includes("PRODUCT_NAME = \"UnderRealm\"") && pbx.includes("PRODUCT_BUNDLE_IDENTIFIER = \"dev.underrealm.UnderRealm\""), "iOS takes the shared name and identity");
+	check(pbx.includes("IPHONEOS_DEPLOYMENT_TARGET = \"15.0\"") && pbx.includes("DEVELOPMENT_TEAM = \"TEAM123456\""), "iOS takes its own fields");
+	check(gradle.includes("applicationId = 'dev.underrealm.UnderRealm'"), "Android takes the shared identity");
+	check(file(rendered.value, "app/src/main/res/values/strings.xml").includes("<string name=\"app_name\">UnderRealm</string>"), "Android takes the shared name");
+	check(gradle.includes("def ionAssetPlacements = ['assets': '/source/assets']"), "Android copies the shared asset once");
+	check(pbx.split("isa = PBXBuildFile; ").length == 2, "Xcode copies the shared asset once");
+	check(pbx.includes("UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight") &&
+		file(rendered.value, "app/src/main/AndroidManifest.xml").includes("android:screenOrientation=\"sensorLandscape\""), "both platforms take the shared orientation");
+	check(plist.includes("<key>VoidDeferredSystemGestureEdges</key>\n\t<array>\n\t\t<string>bottom</string>"), "iOS takes its deferred edges");
+	check(activity.includes("BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE"), "Android takes immersive");
+
+	const refuse = (target: Target, message: string): void => {
+		const refused = resolve(describe(target));
+		check(!refused.ok && refused.error == message, message);
+	};
+	refuse({ ...game, destinations: [] }, "target 'UnderRealm' has no destinations");
+	refuse({ ...game, destinations: [Platform.Ios, Platform.Ios] }, "target 'UnderRealm' names the destination iOS twice");
+	refuse({ ...game, destinations: [Platform.Ios] }, "systemGestures.immersive of 'UnderRealm' applies to Android targets only");
+	const twins = resolve({ name: "UnderRealm", targets: [Target.iosApp("UnderRealm", "main.ms"), Target.androidApp("UnderRealm", "main.ms")], plugins: [bundlePrefix("dev.underrealm")] });
+	check(!twins.ok && twins.error == "the target 'UnderRealm' is declared multiple times", "two targets still cannot share a name");
+}
+oneTargetOnBothPhones();
 function androidAssets(): void {
 	const graph = resolve({ name: "Mobile", targets: [{ ...app, assets: ["assets/font.ttf", "src"] }], plugins: [bundlePrefix("dev.ion")] });
 	if (!graph.ok) {

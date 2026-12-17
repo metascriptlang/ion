@@ -117,7 +117,7 @@ function describe(placed: PlacedFile): string {
 
 function recordFile(ref graph: Graph, placed: PlacedFile): Result<void, string> {
 	for (const previous of graph.files) {
-		if (previous.target != placed.target || previous.slot != placed.slot) continue;
+		if (previous.target != placed.target || previous.platform != placed.platform || previous.slot != placed.slot) continue;
 		if (previous.destination != placed.destination) continue;
 		if (previous.source == placed.source) return Result.ok(null);
 		return Result.err(
@@ -128,18 +128,18 @@ function recordFile(ref graph: Graph, placed: PlacedFile): Result<void, string> 
 	return Result.ok(null);
 }
 
-function refuseAndroid(owner: string, name: string, target: Target): Result<void, string> {
-	if (target.platform != Platform.Android) return Result.ok(null);
+function refuseAndroid(owner: string, name: string, target: Target, platform: Platform): Result<void, string> {
+	if (platform != Platform.Android) return Result.ok(null);
 	return Result.err(
 		"artifact files are not placed for Android targets yet; " + owner + " places " + quoted(name) +
 		" into " + quoted(target.name),
 	);
 }
 
-function place(ref graph: Graph, owner: string, target: Target, placement: Placement): Result<void, string> {
+function placeOn(ref graph: Graph, owner: string, target: Target, platform: Platform, placement: Placement): Result<void, string> {
 	const artifact = placement.artifact;
 	const by = owner + " into " + quoted(target.name);
-	try refuseAndroid(owner, artifact.name, target);
+	try refuseAndroid(owner, artifact.name, target, platform);
 	if (placement.directory != "" && !validRelativePath(placement.directory)) {
 		return Result.err(
 			"directory " + quoted(placement.directory) + " of " + quoted(artifact.name) +
@@ -147,18 +147,39 @@ function place(ref graph: Graph, owner: string, target: Target, placement: Place
 		);
 	}
 	for (const slice of artifact.slices) {
-		if (slice.platform != target.platform || slice.arch != target.arch) continue;
+		if (slice.platform != platform || slice.arch != target.arch) continue;
 		for (const source of slice.files) {
 			const name = basename(source);
 			const destination = placement.directory == "" ? name : placement.directory + "/" + name;
-			try recordFile(graph, { owner, target: target.name, slot: placement.slot, source, destination });
+			try recordFile(graph, { owner, target: target.name, platform, slot: placement.slot, source, destination });
 		}
 		return Result.ok(null);
 	}
 	return Result.err(
-		"artifact " + quoted(artifact.name) + " has no slice for " + platformName(target.platform) + " " +
+		"artifact " + quoted(artifact.name) + " has no slice for " + platformName(platform) + " " +
 		archName(target.arch) + ", placed by " + by,
 	);
+}
+
+function place(ref graph: Graph, owner: string, target: Target, placement: Placement): Result<void, string> {
+	for (const platform of target.destinations) try placeOn(graph, owner, target, platform, placement);
+	return Result.ok(null);
+}
+
+function apple(platform: Platform): boolean {
+	return platform == Platform.Macos || platform == Platform.Ios;
+}
+
+function splitByDestination(ref graph: Graph): void {
+	let split: Vec<Target> = [];
+	for (const target of graph.targets) {
+		const shared = target.destinations.some(apple);
+		for (const platform of target.destinations) {
+			const deploymentTarget = shared && !apple(platform) ? "" : target.deploymentTarget;
+			split.push({ ...target, destinations: [platform], deploymentTarget });
+		}
+	}
+	graph.targets = split;
 }
 
 export function resolve(this project: Project): Result<Graph, string> {
@@ -169,24 +190,32 @@ export function resolve(this project: Project): Result<Graph, string> {
 		const target = graph.targets[i];
 		if (!validName(target.name)) return Result.err("invalid target name: " + quoted(target.name));
 		if (target.entry == "") return Result.err("target " + quoted(target.name) + " has no entry");
-		const appleTarget = target.platform == Platform.Macos || target.platform == Platform.Ios;
-		if (appleTarget && !validDeploymentTarget(target.deploymentTarget)) {
+		const destinations = target.destinations;
+		if (destinations.length == 0) return Result.err("target " + quoted(target.name) + " has no destinations");
+		for (let di = 0; di < destinations.length; di += 1) {
+			if (destinations.indexOf(destinations[di]) != di) {
+				return Result.err("target " + quoted(target.name) + " names the destination " + platformName(destinations[di]) + " twice");
+			}
+		}
+		const ios = destinations.includes(Platform.Ios);
+		const android = destinations.includes(Platform.Android);
+		if (destinations.some(apple) && !validDeploymentTarget(target.deploymentTarget)) {
 			return Result.err(
 				"invalid deployment target for " + quoted(target.name) + ": " +
 				quoted(target.deploymentTarget) + " (expected major.minor or major.minor.patch)",
 			);
 		}
-		if (target.platform != Platform.Ios && (target.statusBar.style != StatusBarStyle.Default || target.statusBar.hidden)) {
+		if (!ios && (target.statusBar.style != StatusBarStyle.Default || target.statusBar.hidden)) {
 			return Result.err("statusBar of " + quoted(target.name) + " applies to iOS targets only");
 		}
-		if (target.platform != Platform.Ios && target.platform != Platform.Android && target.orientation != Orientation.Any) {
+		if (!ios && !android && target.orientation != Orientation.Any) {
 			return Result.err("orientation of " + quoted(target.name) + " applies to iOS and Android targets only");
 		}
 		const gestures = target.systemGestures;
-		if (target.platform != Platform.Ios && (gestures.deferredEdges.length > 0 || gestures.homeIndicatorAutoHidden)) {
+		if (!ios && (gestures.deferredEdges.length > 0 || gestures.homeIndicatorAutoHidden)) {
 			return Result.err("systemGestures.deferredEdges and homeIndicatorAutoHidden of " + quoted(target.name) + " apply to iOS targets only");
 		}
-		if (target.platform != Platform.Android && gestures.immersive) {
+		if (!android && gestures.immersive) {
 			return Result.err("systemGestures.immersive of " + quoted(target.name) + " applies to Android targets only");
 		}
 		for (let i = 0; i < gestures.deferredEdges.length; i++) {
@@ -194,7 +223,7 @@ export function resolve(this project: Project): Result<Graph, string> {
 				return Result.err("systemGestures.deferredEdges of " + quoted(target.name) + " names an edge twice");
 			}
 		}
-		if (target.swiftSources.length > 0 && target.platform != Platform.Ios) {
+		if (target.swiftSources.length > 0 && !ios) {
 			return Result.err("swiftSources of " + quoted(target.name) + " apply to iOS targets only");
 		}
 		if (target.swiftSources.length > 0 && targetIndex(graph.targets, target.name + "Swift") >= 0) {
@@ -203,7 +232,7 @@ export function resolve(this project: Project): Result<Graph, string> {
 		for (const source of target.swiftSources) {
 			if (!source.endsWith(".swift")) return Result.err("Swift source of " + quoted(target.name) + " must end in .swift: " + source);
 		}
-		if (target.urlSchemes.length > 0 && target.platform == Platform.Windows) {
+		if (target.urlSchemes.length > 0 && destinations.includes(Platform.Windows)) {
 			return Result.err("urlSchemes of " + quoted(target.name) + " apply to macOS, iOS and Android targets only");
 		}
 		for (let si = 0; si < target.urlSchemes.length; si += 1) {
@@ -239,7 +268,9 @@ export function resolve(this project: Project): Result<Graph, string> {
 			if (!validRelativePath(asset)) {
 				return Result.err("asset of " + quoted(target.name) + " must be a relative path inside the source directory: " + asset);
 			}
-			try recordFile(graph, { owner: "manifest", target: target.name, slot: Slot.Resources, source: asset, destination: asset });
+			for (const platform of target.destinations) {
+				try recordFile(graph, { owner: "manifest", target: target.name, platform, slot: Slot.Resources, source: asset, destination: asset });
+			}
 		}
 	}
 	for (const target of project.targets) {
@@ -263,5 +294,6 @@ export function resolve(this project: Project): Result<Graph, string> {
 	for (const target of graph.targets) {
 		if (target.bundleId == "") return Result.err("missing bundle identity for " + quoted(target.name));
 	}
+	splitByDestination(graph);
 	return Result.ok(graph);
 }

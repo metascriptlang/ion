@@ -106,9 +106,12 @@ export struct SystemGestures {
 
 const systemGesturesDefaults: SystemGestures = { deferredEdges: [], homeIndicatorAutoHidden: false, immersive: false };
 
+// `destinations` are the platforms one target is generated for, as Tuist's `destinations`: they share
+// its name, bundle identity, entry and assets. A field one platform alone has (`developmentTeam`,
+// `deploymentTarget`, `infoPlist` on Apple's, `android` on Android) is read by that platform only.
 export struct Target {
 	name: string;
-	platform: Platform;
+	destinations: Vec<Platform>;
 	arch: Arch;
 	deploymentTarget: string;
 	entry: string;
@@ -157,6 +160,7 @@ export struct BundleIdentity {
 export struct PlacedFile {
 	owner: string;
 	target: string;
+	platform: Platform;
 	slot: Slot;
 	source: string;
 	destination: string;
@@ -169,30 +173,35 @@ export struct Graph {
 	files: Vec<PlacedFile>;
 }
 
-export function app(this typeof Target, name: string, entry: string): Target {
+function application(name: string, entry: string, destinations: Vec<Platform>, arch: Arch, deploymentTarget: string): Target {
 	return {
-		name, entry, platform: Platform.Macos, arch: Arch.Arm64, deploymentTarget: "13.0",
+		name, entry, destinations, arch, deploymentTarget,
 		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
+}
+
+export function app(this typeof Target, name: string, entry: string): Target {
+	return application(name, entry, [Platform.Macos], Arch.Arm64, "13.0");
 }
 
 export function iosApp(this typeof Target, name: string, entry: string): Target {
-	return {
-		name, entry, platform: Platform.Ios, arch: Arch.Arm64, deploymentTarget: "15.0",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
-	};
+	return application(name, entry, [Platform.Ios], Arch.Arm64, "15.0");
 }
 
 export function androidApp(this typeof Target, name: string, entry: string): Target {
-	return {
-		name, entry, platform: Platform.Android, arch: Arch.Arm64, deploymentTarget: "",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
-	};
+	return application(name, entry, [Platform.Android], Arch.Arm64, "");
+}
+
+export function mobileApp(this typeof Target, name: string, entry: string): Target {
+	return application(name, entry, [Platform.Ios, Platform.Android], Arch.Arm64, "15.0");
 }
 
 export function windowsApp(this typeof Target, name: string, entry: string): Target {
-	return {
-		name, entry, platform: Platform.Windows, arch: Arch.X64, deploymentTarget: "",
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
-	};
+	return application(name, entry, [Platform.Windows], Arch.X64, "");
+}
+
+// The platform of a target in a resolved graph, where each target has one destination.
+export function platform(this target: Target): Platform {
+	if (target.destinations.length != 1) throw new Error("target '" + target.name + "' has " + target.destinations.length.toString() + " destinations");
+	return target.destinations[0];
 }

@@ -16,7 +16,7 @@ function id(value: int32): string {
 }
 
 function buildSettings(target: Target): string {
-	const platform = match (target.platform) {
+	const platform = match (target.platform()) {
 		Platform.Macos => "SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; " +
 			"MACOSX_DEPLOYMENT_TARGET = " + quote(target.deploymentTarget) + "; ",
 		Platform.Ios => "SDKROOT = iphoneos; SUPPORTED_PLATFORMS = \"iphoneos iphonesimulator\"; " +
@@ -83,7 +83,7 @@ const iosDefaultPlist: InfoPlistEntry = plistBoolean("CADisableMinimumFrameDurat
 
 function plistEntries(target: Target): Vec<InfoPlistEntry> {
 	let entries: Vec<InfoPlistEntry> = [...target.infoPlist];
-	if (target.platform == Platform.Ios && !target.infoPlist.some((e) => e.key == iosDefaultPlist.key)) entries.push(iosDefaultPlist);
+	if (target.platform() == Platform.Ios && !target.infoPlist.some((e) => e.key == iosDefaultPlist.key)) entries.push(iosDefaultPlist);
 	if (target.systemGestures.homeIndicatorAutoHidden) entries.push(plistBoolean("VoidHomeIndicatorAutoHidden", true));
 	return entries;
 }
@@ -266,10 +266,10 @@ function swiftLibraryTarget(target: Target, root: string, index: int32, base: in
 
 export function xcodeProject(graph: Graph, root: string, compiler: string): Result<string, string> {
 	for (const target of graph.targets) {
-		if (target.platform == Platform.Android || target.platform == Platform.Windows) {
-			return Result.err("Xcode project cannot contain the " + platformName(target.platform) + " target '" + target.name + "'");
+		if (target.platform() == Platform.Android || target.platform() == Platform.Windows) {
+			return Result.err("Xcode project cannot contain the " + platformName(target.platform()) + " target '" + target.name + "'");
 		}
-		if (target.platform != graph.targets[0].platform) {
+		if (target.platform() != graph.targets[0].platform()) {
 			return Result.err(
 				"Xcode project cannot mix macOS and iOS targets: " +
 				graph.targets[0].name + " and " + target.name,
@@ -310,7 +310,7 @@ export function xcodeProject(graph: Graph, root: string, compiler: string): Resu
 		objects += copies.objects;
 		sources += copies.references;
 		const entry = root + "/" + target.entry;
-		const script = target.platform == Platform.Ios ? iosScript(entry, compiler, target.statusBar, target.swiftSources.length == 0 ? "" : target.name + "Swift") :
+		const script = target.platform() == Platform.Ios ? iosScript(entry, compiler, target.statusBar, target.swiftSources.length == 0 ? "" : target.name + "Swift") :
 			"set -eu\ncd " + shellQuote(root) +
 			"\nmkdir -p \"$TARGET_BUILD_DIR/" + target.name + ".app/Contents/MacOS\"\n" +
 			shellQuote(compiler) + " build " + shellQuote(target.entry) +

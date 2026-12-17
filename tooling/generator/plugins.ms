@@ -42,7 +42,7 @@ export function webview(): Plugin {
 		files: (targets: Span<Target>): Vec<FileContribution> => {
 			let contributions: Vec<FileContribution> = [];
 			for (const target of targets) {
-				if (target.platform != Platform.Windows) continue;
+				if (!target.destinations.includes(Platform.Windows)) continue;
 				contributions.push({
 					target: target.name,
 					placement: { artifact: webview2Loader, slot: Slot.Libraries, directory: "" },

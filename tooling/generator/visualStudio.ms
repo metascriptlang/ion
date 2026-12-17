@@ -282,8 +282,8 @@ function buildScript(target: Target, files: Vec<PlacedFile>, root: string, compi
 
 export function visualStudioProject(graph: Graph, root: string, compiler: string): Result<Vec<GeneratedFile>, string> {
 	for (const target of graph.targets) {
-		if (target.platform != Platform.Windows) {
-			return Result.err("Visual Studio project cannot contain the " + platformName(target.platform) + " target '" + target.name + "'");
+		if (target.platform() != Platform.Windows) {
+			return Result.err("Visual Studio project cannot contain the " + platformName(target.platform()) + " target '" + target.name + "'");
 		}
 		if (target.deploymentTarget != "") {
 			return Result.err("Windows target '" + target.name + "' sets deploymentTarget '" + target.deploymentTarget + "'; Windows targets have none");

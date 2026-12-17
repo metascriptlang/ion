@@ -626,8 +626,8 @@ function nativeApp(): string {
 
 export function gradleProject(graph: Graph, root: string, compiler: string): Result<Vec<GeneratedFile>, string> {
 	for (const target of graph.targets) {
-		if (target.platform == Platform.Android) continue;
-		return Result.err("Android project cannot contain the " + platformName(target.platform) + " target '" + target.name + "'");
+		if (target.platform() == Platform.Android) continue;
+		return Result.err("Android project cannot contain the " + platformName(target.platform()) + " target '" + target.name + "'");
 	}
 	if (graph.targets.length != 1) {
 		let names: Vec<string> = [];

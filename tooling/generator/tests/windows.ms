@@ -92,7 +92,7 @@ function resolveError(target: Target, plugins: Vec<Plugin>, message: string): vo
 }
 
 const app: Target = { ...Target.windowsApp("Desk", "app/main.ms"), assets: ["index.html", "web/app.js"] };
-check(app.platform == Platform.Windows, "windowsApp selects Windows");
+check(app.platform() == Platform.Windows, "windowsApp selects Windows");
 check(app.deploymentTarget == "" && app.assets.length == 2, "Windows defaults");
 
 const guid = projectGuid("Desk");
