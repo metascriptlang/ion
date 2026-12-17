@@ -31,10 +31,39 @@ export const project: Project = {
 The API deliberately uses normal language features:
 
 - `struct` and `Vec<T>` for owned descriptions;
-- static extensions for `Target.app`, `Target.iosApp` and `Target.androidApp`;
+- static extensions for `Target.app`, `Target.iosApp`, `Target.androidApp`,
+  `Target.mobileApp` and `Target.windowsApp`;
 - spread for local variants;
 - `Result<T, string>` for validation and emission errors;
 - a named struct holding closures for plugins.
+
+### One app on several platforms: `destinations`
+
+A target names the platforms it is generated for in `destinations`, as a Tuist target
+does. `Target.mobileApp` is `[Platform.Ios, Platform.Android]`, so one manifest and one
+entry give both phones the same name, bundle identity, assets and orientation:
+
+```ms
+targets: [{
+	...Target.mobileApp("UnderRealm", "src/mobile.ms"),
+	assets: ["assets"],
+	orientation: Orientation.Landscape,
+	developmentTeam: "4R7EAZY462",
+	systemGestures: { deferredEdges: [ScreenEdge.Bottom], homeIndicatorAutoHidden: false, immersive: true },
+}],
+```
+
+- A field one platform alone has is read by that platform only: `developmentTeam`,
+  `infoPlist` and `deploymentTarget` by Apple's (Android's minimum is `android.minSdk`),
+  `android` by Android. `statusBar`, `swiftSources` and each `systemGestures` field are
+  refused only when no destination can use them.
+- `ion generate` writes the Xcode and the Gradle project into one output directory.
+- One project still holds either macOS or iOS targets, not both, and Windows targets stand
+  alone, because each emitter refuses the mix.
+- A `files` artifact needs a slice for every destination.
+- A plugin receives targets as declared and tests `target.destinations.includes(…)`; its
+  contribution reaches every destination of the target it names. The resolved graph holds
+  one target per destination.
 
 ### Files: `files`, `Artifact`, `Slot`, `webview()`
 
