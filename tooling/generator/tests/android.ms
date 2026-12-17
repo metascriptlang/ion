@@ -84,7 +84,7 @@ if (first.ok && second.ok) {
 		settings.includes("'check', mscEntry, '--os=android', '--cpu=arm64', \"-d:ionAndroidLibraries=${androidLibraries}\""),
 		"settings reads the declared Android libraries from msc check",
 	);
-	check(settings.includes("androidLibraries.delete()"), "each configuration starts from no declaration");
+	check(settings.includes("if (!androidLibraries.isFile() || androidLibraries.readLines().any { !new File(it).isDirectory() }) {"), "msc check runs only without a usable library list");
 	check(settings.includes("throw new GradleException(\"MetaScript: msc check failed"), "a failed check fails configuration");
 	check(settings.includes("project(name).projectDir = new File(path)"), "a declared library is built in place");
 	const root = file(files, "build.gradle");
@@ -110,6 +110,7 @@ if (first.ok && second.ok) {
 	check(build.includes("os.contains('windows') ? 'windows-x86_64'") && build.includes("name.endsWith('-clang') ? '.cmd' : '.exe'"), "Windows NDK tools resolve to their .cmd and .exe launchers");
 	check(build.includes("addGeneratedSourceDirectory"), "native output is a generated jniLibs source");
 	check(build.includes("upToDateWhen { false }"), "msc owns incremental identity");
+	check(build.includes("\"-d:ionAndroidLibraries=${declared}\".toString()") && build.includes("if (libraries != includedLibraries.get()) {"), "the compile compares the declared libraries with the included ones");
 	check(build.includes("ION_ANDROID_STORE_FILE") && build.includes("verifyReleaseSigning"), "release signing surface");
 	check(build.includes("if (variant.buildType == 'release') dependsOn('verifyReleaseSigning')"), "signing refused before native release work");
 	check(build.includes("packagedOutputs.files.each { it.deleteDir() }"), "failed native build removes packaged variant output");

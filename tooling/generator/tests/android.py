@@ -56,8 +56,7 @@ assert hashlib.sha256(vendored.read_bytes()).hexdigest() == \
 assert [p for p in tree(project) if p.endswith((".c", ".h", ".cpp", "CMakeLists.txt", ".mk"))] == ["app/ionAssets.c"]
 generated = tree(project)
 
-refused = run("overwrite", [*generator, manifest, project], success=False)
-assert "output already exists" in refused
+run("regenerate", [*generator, manifest, project])
 assert tree(project) == generated
 invalid = source / "invalid.ms"
 target = 'permissions: ["android.permission.CAMERA"]'
@@ -103,7 +102,14 @@ def inspect(variant):
     return ".symtab" in sections
 
 
+library_list = project / "build/metascript/androidLibraries.txt"
 gradle("debug", "assembleDebug")
+checked = library_list.stat().st_mtime_ns
+built = library("Debug").stat().st_mtime_ns
+run("regenerate-built", [*generator, manifest, project])
+gradle("debug-unchanged", "assembleDebug")
+assert library_list.stat().st_mtime_ns == checked, "an unchanged build ran msc check again"
+assert library("Debug").stat().st_mtime_ns == built, "an unchanged build linked the library again"
 assert inspect("Debug"), "Debug library lost its symbols"
 run("zipalign-debug", [build_tools / "zipalign", "-c", "-P", "16", "-v", "4", debug_apk])
 assert (project / "app/build/metascript/debug").is_dir()
@@ -294,11 +300,14 @@ try:
 
     declared = entry.read_text()
     entry.write_text(declared.replace('\tandroidLibrary("./android");\n', ""))
+    changed = gradle("library-removed-first", "assembleDebug", success=False)
+    assert "the androidLibrary declarations changed from" in changed and not debug_apk.exists()
     dropped = gradle("library-removed", "assembleDebug")
     assert "source-with-spaces-android:" not in dropped, "an undeclared library still builds"
     launch(debug_apk, 17)
     settle(lambda seen: "listener=missing" in seen)
     entry.write_text(declared)
+    gradle("library-restored-first", "assembleDebug", success=False)
 
     fixture = source / "fixture.c"
     header = source / "fixture.h"
