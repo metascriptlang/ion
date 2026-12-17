@@ -38,8 +38,24 @@ generate("first", "examples/generator/project.ms", first.as_posix(), 0)
 generate("second", "examples/generator/project.ms", os.path.relpath(second, repo), 0)
 original = tree(first)
 assert original == tree(second), "fresh processes produced different projects"
-generate("overwrite", "examples/generator/project.ms", first, 1)
-assert tree(first) == original, "overwrite refusal changed the existing project"
+foreign = results / "foreign"
+foreign.mkdir()
+(foreign / "notes.txt").write_text("mine")
+generate("overwrite", "examples/generator/project.ms", foreign, 1)
+assert tree(foreign) == {"notes.txt": b"mine"}, "refusing a foreign directory changed it"
+project_file = first / "IonGenerator.xcodeproj/project.pbxproj"
+os.utime(project_file, (1, 1))
+(first / "build").mkdir()
+(first / "build/cache").write_text("kept")
+(first / "dropped.txt").write_text("from an earlier manifest")
+with (first / ".ionGenerated").open("a", newline="") as listing:
+    listing.write("dropped.txt\n")
+(first / "graph.json").write_text("stale")
+generate("regenerate", "examples/generator/project.ms", first, 0)
+assert (first / "build/cache").read_text() == "kept", "regeneration removed a build cache"
+assert project_file.stat().st_mtime == 1, "regeneration rewrote an unchanged file"
+shutil.rmtree(first / "build")
+assert tree(first) == original, "regeneration left a dropped or stale file"
 invalid = results / "invalid"
 generate("invalid", "tooling/generator/tests/invalid.ms", invalid, 1)
 assert not invalid.exists(), "invalid manifest created output"
@@ -56,5 +72,5 @@ assert tree(default) == original, "default manifest and output differ from the e
 shutil.rmtree(default)
 assert evaluators() == leftover, "an evaluator directory was left behind"
 print("PASS: generator fresh-process determinism, relative and absolute native paths, "
-      "overwrite preservation, invalid-manifest isolation, missing Swift source refused, nested Android output with spaces, default manifest and output, no evaluator left behind (7 invocations)")
+      "foreign directory preserved, regeneration in place, invalid-manifest isolation, missing Swift source refused, nested Android output with spaces, default manifest and output, no evaluator left behind (8 invocations)")
 print(f"generator logs={results}")
