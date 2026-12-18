@@ -482,4 +482,35 @@ function assetsUnderAnotherName(): void {
 	check(!clash.ok && clash.error == "file conflict for 'Game': manifest places 'a.txt' at Resources 'a.txt', manifest places 'b.txt' at Resources 'a.txt'", "two sources for one destination are refused");
 }
 assetsUnderAnotherName();
+function definesReachEveryBuild(): void {
+	const game: Target = { ...Target.mobileApp("Game", "main.ms"), defines: ["voidProfiler=false", "production"] };
+	const describe = (target: Target): Project => ({ name: "Game", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+	const graph = resolve(describe(game));
+	if (!graph.ok) {
+		check(false, "a target with defines resolves: " + graph.error);
+		return;
+	}
+	const rendered = renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+	if (!rendered.ok) {
+		check(false, "a target with defines renders: " + rendered.error);
+		return;
+	}
+	check(file(rendered.value, "Game.xcodeproj/project.pbxproj").includes(" '-d:voidProfiler=false' '-d:production' \\\"--output=$output\\\""), "the iOS build passes each define");
+	check(file(rendered.value, "settings.gradle").includes("def mscDefines = ['-d:voidProfiler=false', '-d:production']") &&
+		file(rendered.value, "settings.gradle").includes("'--no-color', *mscDefines)"), "the Android library check passes the defines");
+	const app = file(rendered.value, "app/build.gradle");
+	check(app.includes("def mscDefines = ['-d:voidProfiler=false', '-d:production']") && app.includes("command += defines.get()") && app.includes("defines = mscDefines"), "the Android build passes the defines");
+	const desk = resolve(describe({ ...Target.app("Game", "main.ms"), defines: ["note=it's"] }));
+	const deskRendered: Result<Vec<GeneratedFile>, string> = desk.ok ? renderProjects(desk.value, "/source", "/msc", "tooling/generator") : Result.err(desk.error);
+	check(deskRendered.ok && file(deskRendered.value, "Game.xcodeproj/project.pbxproj").includes("--cc=clang '-d:note=it'\\\"'\\\"'s' --output"), "the macOS build quotes a define");
+	const refuse = (defines: Vec<string>, message: string): void => {
+		const refused = resolve(describe({ ...game, defines }));
+		check(!refused.ok && refused.error == message, message);
+	};
+	refuse(["a b"], "invalid define for 'Game': 'a b' (expected name or name=value)");
+	refuse(["=1"], "invalid define for 'Game': '=1' (expected name or name=value)");
+	refuse(["production", "production=false"], "define 'production' of 'Game' is set twice");
+	refuse(["statusBarHidden"], "define 'statusBarHidden' of 'Game' is set by the generator");
+}
+definesReachEveryBuild();
 console.log("android: " + passed.toString() + " assertions passed");

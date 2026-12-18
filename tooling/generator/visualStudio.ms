@@ -243,6 +243,8 @@ function buildScript(target: Target, files: Vec<PlacedFile>, root: string, compi
 	const msc = try cmdSafe("compiler path", compiler);
 	const entry = try cmdSafe("entry", root + "/" + target.entry);
 	const exe = "\"%out%" + target.name + ".exe\"";
+	let defines = "";
+	for (const define of target.defines) defines += " \"-d:" + (try cmdSafe("define", define)) + "\"";
 	let out: string[] = [
 		"@echo off",
 		"setlocal",
@@ -256,7 +258,7 @@ function buildScript(target: Target, files: Vec<PlacedFile>, root: string, compi
 		"if not exist \"%out%\" mkdir \"%out%\"",
 		"rc.exe /nologo /fo \"%~dp0obj\\" + target.name + ".res\" \"%~dp0" + target.name + ".rc\" || goto fail",
 		"pushd \"%work%msc\"",
-		"\"" + msc + "\" build \"" + entry + "\" --target=c %mode% \"--link=%~dp0obj\\" + target.name + ".res\" \"--output=%out%" + target.name + ".exe\" || goto fail",
+		"\"" + msc + "\" build \"" + entry + "\" --target=c %mode% \"--link=%~dp0obj\\" + target.name + ".res\" \"--output=%out%" + target.name + ".exe\"" + defines + " || goto fail",
 		"popd",
 	];
 	for (const placed of files) {

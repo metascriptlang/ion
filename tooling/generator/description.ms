@@ -139,6 +139,8 @@ export struct Target {
 	developmentTeam: string;
 	infoPlist: Vec<InfoPlistEntry>;
 	swiftSources: Vec<string>;
+	// Passed to every msc build of the target as `-d:<define>`, as std/build's `defines`: `name` or `name=value`.
+	defines: Vec<string>;
 	urlSchemes: Vec<string>;
 	statusBar: StatusBar;
 	orientation: Orientation;
@@ -193,7 +195,7 @@ export struct Graph {
 function application(name: string, entry: string, destinations: Vec<Platform>, arch: Arch, deploymentTarget: string): Target {
 	return {
 		name, entry, destinations, arch, deploymentTarget,
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], defines: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
 

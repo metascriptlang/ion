@@ -153,7 +153,13 @@ export function iosEntry(): string {
 		"\treturn msProgramResult;\n}\n";
 }
 
-function iosScript(entry: string, compiler: string, statusBar: StatusBar, swiftLibrary: string): string {
+function defineFlags(target: Target): string {
+	let flags = "";
+	for (const define of target.defines) flags += " " + shellQuote("-d:" + define);
+	return flags;
+}
+
+function iosScript(entry: string, compiler: string, statusBar: StatusBar, swiftLibrary: string, defines: string): string {
 	return "set -eu\ncompiler=" + shellQuote(compiler) + "\nentry=" + shellQuote(entry) + "\n" +
 		"output=\"$TARGET_BUILD_DIR/$EXECUTABLE_PATH\"\n" +
 		"trap 'status=$?; if [ \"$status\" -ne 0 ]; then rm -f \"$output\"; fi' 0\n" +
@@ -179,7 +185,7 @@ function iosScript(entry: string, compiler: string, statusBar: StatusBar, swiftL
 		"\"$compiler\" build \"$entry\" --target=c --os=ios --cpu=\"$ARCHS\" \"--link=$build/IonMain.o\" " +
 		"--cc=\"$(xcrun --find clang)\" " +
 		"\"--passC=-target $ARCHS-apple-ios$IPHONEOS_DEPLOYMENT_TARGET$suffix " +
-		"-isysroot \\\"$SDKROOT\\\"\"" + statusBarDefines(statusBar) +
+		"-isysroot \\\"$SDKROOT\\\"\"" + statusBarDefines(statusBar) + defines +
 		(swiftLibrary == "" ? "" : " \"--link=$BUILT_PRODUCTS_DIR/lib" + swiftLibrary + ".a\"" +
 			" \"--passL=-L\\\"$SDKROOT/usr/lib/swift\\\" -L\\\"$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$PLATFORM_NAME\\\"\"") +
 		" \"--output=$output\" \"$@\"\n";
@@ -327,11 +333,11 @@ export function xcodeProject(graph: Graph, root: string, compiler: string): Resu
 		objects += copies.objects;
 		sources += copies.references;
 		const entry = root + "/" + target.entry;
-		const script = target.platform() == Platform.Ios ? iosScript(entry, compiler, target.statusBar, target.swiftSources.length == 0 ? "" : target.name + "Swift") :
+		const script = target.platform() == Platform.Ios ? iosScript(entry, compiler, target.statusBar, target.swiftSources.length == 0 ? "" : target.name + "Swift", defineFlags(target)) :
 			"set -eu\ncd " + shellQuote(root) +
 			"\nmkdir -p \"$TARGET_BUILD_DIR/" + target.name + ".app/Contents/MacOS\"\n" +
 			shellQuote(compiler) + " build " + shellQuote(target.entry) +
-			" --target=c --cc=clang --output=\"$TARGET_BUILD_DIR/$EXECUTABLE_PATH\"\n";
+			" --target=c --cc=clang" + defineFlags(target) + " --output=\"$TARGET_BUILD_DIR/$EXECUTABLE_PATH\"\n";
 		objects += `${targetId} = { isa = PBXNativeTarget; name = ${quote(target.name)}; productName = ${quote(target.name)}; productType = "com.apple.product-type.application"; productReference = ${id(base + 1)}; buildConfigurationList = ${id(base + 2)}; buildPhases = (${id(base + 5)},${copies.phases}); buildRules = (); dependencies = (${dependencies}); };\n`;
 		objects += `${id(base + 1)} = { isa = PBXFileReference; explicitFileType = wrapper.application; path = ${quote(target.name + ".app")}; sourceTree = BUILT_PRODUCTS_DIR; };\n`;
 		objects += `${id(base + 2)} = { isa = XCConfigurationList; buildConfigurations = (${id(base + 3)},${id(base + 4)},); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };\n`;

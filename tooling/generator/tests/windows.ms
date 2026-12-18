@@ -164,6 +164,9 @@ if (graph.ok) {
 	check(!xcode.ok && xcode.error == "Xcode project cannot contain the Windows target 'Desk'", "Xcode refuses Windows targets");
 }
 expectError([app, Target.app("Mac", "main.ms")], "Visual Studio project cannot contain the macOS target 'Mac'");
+const defined = render([{ ...app, defines: ["voidProfiler=false"] }]);
+check(defined.ok && defined.value.some((f: GeneratedFile): boolean => f.path == "Desk/build.cmd" && f.content.includes("\"--output=%out%Desk.exe\" \"-d:voidProfiler=false\" || goto fail")), "the Windows build passes each define");
+expectError([{ ...app, defines: ["note=100%"] }], "define cannot be used in a cmd build script: note=100%");
 expectError([{ ...app, deploymentTarget: "10.0" }], "Windows target 'Desk' sets deploymentTarget '10.0'; Windows targets have none");
 expectError([{ ...app, entry: "main.ts" }], "Windows target 'Desk' entry is not a .ms module: main.ts");
 for (const asset of ["../secret.txt", "C:/abs.html", "/abs.html", "web//app.js"]) {

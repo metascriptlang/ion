@@ -103,7 +103,13 @@ function validate(target: Target): Result<void, string> {
 	return Result.ok(null);
 }
 
-function settingsGradle(name: string, compiler: string, entry: string): string {
+function defineList(target: Target): string {
+	let flags: Vec<string> = [];
+	for (const define of target.defines) flags.push(groovy("-d:" + define));
+	return "[" + flags.join(", ") + "]";
+}
+
+function settingsGradle(name: string, compiler: string, entry: string, defines: string): string {
 	return lines([
 		"pluginManagement {",
 		"\trepositories {",
@@ -126,6 +132,7 @@ function settingsGradle(name: string, compiler: string, entry: string): string {
 		"",
 		"def mscCompiler = " + groovy(compiler),
 		"def mscEntry = " + groovy(entry),
+		"def mscDefines = " + defines,
 		"def androidLibraries = new File(settingsDir, 'build/metascript/androidLibraries.txt')",
 		"def checkDirectory = new File(settingsDir, 'build/metascript/check')",
 		"if (!androidLibraries.isFile() || androidLibraries.readLines().any { !new File(it).isDirectory() }) {",
@@ -133,7 +140,7 @@ function settingsGradle(name: string, compiler: string, entry: string): string {
 		"\tif (!(checkDirectory.isDirectory() || checkDirectory.mkdirs())) throw new GradleException(\"MetaScript: cannot create ${checkDirectory}\")",
 		"\tdef check = providers.exec {",
 		"\t\tworkingDir(checkDirectory)",
-		"\t\tcommandLine(mscCompiler, 'check', mscEntry, '--os=android', '--cpu=arm64', \"-d:ionAndroidLibraries=${androidLibraries}\", '--no-color')",
+		"\t\tcommandLine(mscCompiler, 'check', mscEntry, '--os=android', '--cpu=arm64', \"-d:ionAndroidLibraries=${androidLibraries}\", '--no-color', *mscDefines)",
 		"\t\tignoreExitValue = true",
 		"\t}",
 		"\tif (check.result.get().exitValue != 0) {",
@@ -210,12 +217,14 @@ function appGradle(target: Target, files: Vec<PlacedFile>, root: string, compile
 		"def mscCompiler = " + groovy(compiler),
 		"def mscEntry = " + groovy(root + "/" + target.entry),
 		"def mscMinSdk = " + settings.minSdk.toString(),
+		"def mscDefines = " + defineList(target),
 		"",
 		"abstract class MetaScriptLibrary extends DefaultTask {",
 		"\t@Input abstract Property<String> getCompiler()",
 		"\t@Input abstract Property<String> getEntry()",
 		"\t@Input abstract Property<Integer> getMinSdk()",
 		"\t@Input abstract Property<Boolean> getRelease()",
+		"\t@Input abstract ListProperty<String> getDefines()",
 		"\t@InputFile abstract RegularFileProperty getAssetsSource()",
 		"\t@Internal abstract DirectoryProperty getNdkDirectory()",
 		"\t@Internal abstract DirectoryProperty getWorkDirectory()",
@@ -254,6 +263,7 @@ function appGradle(target: Target, files: Vec<PlacedFile>, root: string, compile
 		"\t\t\t\"--cc=${clang}\".toString(), \"--output=${new File(abi, 'lib" + nativeLibrary + ".so')}\".toString(), '--no-color',",
 		"\t\t\t\"--link=${assetsObject}\".toString(), '--passL=-landroid', \"-d:ionAndroidLibraries=${declared}\".toString()]",
 		"\t\tif (release.get()) command += ['--release', '--strip']",
+		"\t\tcommand += defines.get()",
 		"\t\ttry {",
 		"\t\t\texecOperations.exec {",
 		"\t\t\t\tworkingDir(work)",
@@ -429,6 +439,7 @@ function appGradle(target: Target, files: Vec<PlacedFile>, root: string, compile
 		"\t\t\tcompiler = mscCompiler",
 		"\t\t\tentry = mscEntry",
 		"\t\t\tminSdk = mscMinSdk",
+		"\t\t\tdefines = mscDefines",
 		"\t\t\trelease = variant.buildType == 'release'",
 		"\t\t\tassetsSource = layout.projectDirectory.file('" + assetsSourceFile + "')",
 		"\t\t\tndkDirectory = androidComponents.sdkComponents.ndkDirectory",
@@ -660,7 +671,7 @@ export function gradleProject(graph: Graph, root: string, compiler: string): Res
 	const target = graph.targets[0];
 	try validate(target);
 	return Result.ok([
-		{ path: "settings.gradle", content: settingsGradle(graph.name, compiler, root + "/" + target.entry) },
+		{ path: "settings.gradle", content: settingsGradle(graph.name, compiler, root + "/" + target.entry, defineList(target)) },
 		{ path: "build.gradle", content: rootGradle(target) },
 		{ path: "gradle.properties", content: lines(["org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8"]) },
 		{

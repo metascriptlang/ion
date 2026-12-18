@@ -44,6 +44,24 @@ function validScheme(value: string): boolean {
 	return true;
 }
 
+const generatorDefines: readonly string[] = ["ionAndroidLibraries", "statusBarLight", "statusBarDark", "statusBarHidden"];
+
+function defineName(define: string): string {
+	const equals = define.indexOf("=");
+	return equals < 0 ? define : define.slice(0, equals);
+}
+
+function validDefineName(name: string): boolean {
+	if (name == "") return false;
+	for (let i = 0; i < name.byteLength; i += 1) {
+		const c = name.byteAt(i);
+		const letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+		if (letter || (i > 0 && c >= 48 && c <= 57)) continue;
+		return false;
+	}
+	return true;
+}
+
 function validDeploymentTarget(value: string): boolean {
 	const parts = value.split(".");
 	if (parts.length < 2 || parts.length > 3) return false;
@@ -229,6 +247,14 @@ export function resolve(this project: Project): Result<Graph, string> {
 		}
 		if (target.swiftSources.length > 0 && targetIndex(graph.targets, target.name + "Swift") >= 0) {
 			return Result.err("the Swift library of " + quoted(target.name) + " would be named " + quoted(target.name + "Swift") + ", which another target already is");
+		}
+		for (let di = 0; di < target.defines.length; di += 1) {
+			const name = defineName(target.defines[di]);
+			if (!validDefineName(name)) return Result.err("invalid define for " + quoted(target.name) + ": " + quoted(target.defines[di]) + " (expected name or name=value)");
+			if (generatorDefines.includes(name)) return Result.err("define " + quoted(name) + " of " + quoted(target.name) + " is set by the generator");
+			for (let dj = 0; dj < di; dj += 1) {
+				if (defineName(target.defines[dj]) == name) return Result.err("define " + quoted(name) + " of " + quoted(target.name) + " is set twice");
+			}
 		}
 		for (const source of target.swiftSources) {
 			if (!source.endsWith(".swift")) return Result.err("Swift source of " + quoted(target.name) + " must end in .swift: " + source);
