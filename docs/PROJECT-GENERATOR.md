@@ -329,6 +329,13 @@ Android, `immersive` makes the generated `MainActivity` hide the system bars wit
 its window gains focus. The default restricts nothing. An iOS field on an Android target,
 `immersive` on an iOS target, or an edge named twice is refused.
 
+`Target.defines` (`["voidProfiler=false", "production"]`) reach every msc command the
+generated project runs for that target as `-d:<define>`, as std/build's `defines` do:
+the Xcode build phase on macOS and iOS, the Android library check and native task, and
+`build.cmd` on Windows. Each is `name` or `name=value`. A name set twice, a name the
+generator sets itself (`statusBar*`, `ionAndroidLibraries`), or on Windows a value with
+`%`, `"` or `!` is refused.
+
 `Target.swiftSources` (`["native/speech.swift"]`, iOS only) are Swift files the
 app calls through `@_cdecl` exports. Xcode compiles them into a static library
 target `<App>Swift`, as Tauri's iOS template compiles native sources in Xcode.
