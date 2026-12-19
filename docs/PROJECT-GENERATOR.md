@@ -450,7 +450,7 @@ byte for byte. Why the shape is what it is:
   `lib` + `nativeLibrary` + `.so` into a generated `jniLibs` directory. The
   task is never up to date: msc's cache decides what to rebuild, and the library of
   the last build stays in place so that an unchanged one is not linked again. Release adds
-  `--release --strip`. When msc fails, the task deletes its own output and that
+  `--release --strip`; Profile adds `--release` and keeps the symbols. When msc fails, the task deletes its own output and that
   variant's APK and AAB output directories, so no runnable stale package
   survives. Gradle holds no C source, header list, CMake or prebuilt archive.
 - **Package-stable bootstrap.** The Java package and the Gradle namespace are
@@ -482,6 +482,11 @@ byte for byte. Why the shape is what it is:
   once. The application sets `android:supportsRtl="true"`, as React Native's
   template does, so a right-to-left locale mirrors the layout direction.
   The fixture's `fixture.c` shows the native half; Neon owns the real one.
+- **Profile, an optimised library in a debug-signed APK.** The `profile` build
+  type starts from `debug` (`initWith debug`, so the debug key and no R8) and
+  falls back to a library's `debug`, then `release` variant, as Flutter's
+  `profile` does. `./gradlew assembleProfile` needs no release keystore, for a
+  performance run on a phone.
 - **Release signing from the environment.** `ION_ANDROID_STORE_FILE`,
   `ION_ANDROID_STORE_PASSWORD`, `ION_ANDROID_KEY_ALIAS` and
   `ION_ANDROID_KEY_PASSWORD`, or the matching `-Pion.android.*` properties.
