@@ -119,6 +119,12 @@ assert "Release signing is missing ION_ANDROID_STORE_FILE" in missing
 assert not library("Release").exists(), "unsigned release compiled native code"
 assert not release_apk.exists()
 
+gradle("profile-unsigned", "assembleProfile")
+assert inspect("Profile"), "Profile library lost its symbols"
+assert library("Profile").read_bytes() != library("Debug").read_bytes(), "Profile library is not optimised"
+assert "CN=Android Debug" in run("apksigner-profile", [build_tools / "apksigner", "verify", "--print-certs",
+                                                       outputs / "apk/profile/app-profile.apk"])
+
 keystore = results / "release key.jks"
 run("keytool", ["keytool", "-genkeypair", "-keystore", keystore, "-storepass", "ion-store", "-keypass", "ion-store",
                 "-alias", "ion", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",

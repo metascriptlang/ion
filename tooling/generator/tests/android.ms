@@ -113,6 +113,8 @@ if (first.ok && second.ok) {
 	check(build.includes("\"-d:ionAndroidLibraries=${declared}\".toString()") && build.includes("if (libraries != includedLibraries.get()) {"), "the compile compares the declared libraries with the included ones");
 	check(build.includes("ION_ANDROID_STORE_FILE") && build.includes("verifyReleaseSigning"), "release signing surface");
 	check(build.includes("if (variant.buildType == 'release') dependsOn('verifyReleaseSigning')"), "signing refused before native release work");
+	check(build.includes("profile {") && build.includes("initWith debug") && build.includes("matchingFallbacks = ['debug', 'release']"), "profile is a debug-signed build type");
+	check(build.includes("release = variant.buildType in ['release', 'profile']") && build.includes("strip = variant.buildType == 'release'"), "profile optimises the library and keeps its symbols");
 	check(build.includes("packagedOutputs.files.each { it.deleteDir() }"), "failed native build removes packaged variant output");
 	check(build.includes("gradle.androidLibraries.each { implementation project(it) }"), "app depends on every declared library");
 	check(build.includes("mapping = variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE.INSTANCE)"), "Release checks R8's mapping");
