@@ -637,6 +637,26 @@ int      ionSystemFontIndex(int i);
 // already registered, 0 when the file is missing, unreadable or not a font.
 int      ionRegisterFont(const char *path);
 
+// ---- Gamepads (common/gamepad.c, SDL on every desktop platform) ------------
+//
+// Call ionGamepadUpdate once, then read: every other call describes that moment. A slot holds one
+// connected controller; ionGamepadInstance is its number in this run, 0 for an empty slot. Axes
+// (left x, y, right x, y; down and right positive) and buttons are in the order of the W3C Gamepad
+// standard mapping, buttons and triggers from 0 to 1.
+#define ION_GAMEPAD_SLOTS        16
+#define ION_GAMEPAD_BUTTONS      17
+#define ION_GAMEPAD_LEFT_TRIGGER 6
+int      ionGamepadStart(void);  // 0, or -1 with the reason in ionGamepadError
+msString ionGamepadError(void);
+void     ionGamepadUpdate(void);
+int      ionGamepadInstance(int slot);
+msString ionGamepadName(int slot);
+int      ionGamepadVendor(int slot);
+int      ionGamepadProduct(int slot);
+double   ionGamepadAxis(int slot, int axis);
+double   ionGamepadButton(int slot, int button);
+int      ionGamepadRumble(int slot, double strong, double weak, int ms);  // 0 when it cannot rumble
+
 // ---- Audio (common/audio.c, miniaudio on every platform) -------------------
 //
 // Ids are >= 0. A negative return is an error: a miniaudio result code or an

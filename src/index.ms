@@ -67,6 +67,10 @@ export {
 	startRecording, pauseRecording, resumeRecording, stopRecording, closeRecording, recordingStatus,
 	SoundStatus, RecordingStatus, PcmStream,
 } from "./audio";
+export {
+	getGamepads, onGamepadConnected, onGamepadDisconnected, stick, StandardButton,
+	Gamepad, GamepadButton, GamepadHapticActuator, GamepadEffectParameters, GamepadHandler, Stick,
+} from "./gamepad";
 export { microphoneAccess, requestMicrophoneAccess, cameraAccess, requestCameraAccess, MediaAccess } from "./permission";
 export { ModCmd, ModShift, ModAlt, ModCtrl } from "./mods";
 export { check, download, apply, checkWebview, applyWebview, UpdateConfig, UpdateInfo } from "./update";
