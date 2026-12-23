@@ -139,11 +139,15 @@ function leaveButton(): void {
 	check(`a click on the maximize button is a press and a release (${seen.join(" ")})`, seen.filter((e) => e == "press").length == 1 && seen.filter((e) => e == "release").length == 1);
 	check("the click leaves the maximizing to the app", !isMaximized(win));
 	tbEscape();
-	tbPointer(id, middle, 100, MOVE);
+	tbPointer(id, 100, 300, MOVE);
+}
+
+function overContent(): void {
+	seen = [];
+	tbPointer(id, 120, 300, MOVE);
 }
 
 function leaveWindow(): void {
-	seen = [];
 	tbPointer(id, 300, HEIGHT + 60, MOVE);
 }
 
@@ -151,7 +155,7 @@ let startX = 0;
 let startY = 0;
 
 function dragStrip(): void {
-	check(`leaving the window is one leave (${seen.join(" ")})`, seen.filter((e) => e == "leave").length == 1);
+	check(`leaving the window is one leave (${seen.join(" ")})`, seen.join(" ") == "motion leave");
 	dragOnPress = true;
 	seen = [];
 	startX = tbX(id);
@@ -174,7 +178,22 @@ function dragged(): void {
 
 function clicked(): void {
 	check(`a click on the strip moves nothing and is released (${seen.join(" ")})`, tbX(id) == startX && seen.filter((e) => e == "release").length == 1);
+	maximize(standard);
+	focus(standard);
+}
+
+let standardOffset = 0;
+
+function dragStandard(): void {
+	const captionAbove = titleBarInset(win).height - tbGap(id, 0) / scale;
+	tbPointer(standard.id, 300, (16 - captionAbove) as int32, PRESS);
+}
+
+function standardPulled(): void {
+	standardOffset = tbPointerBelowTop(standard.id);
+	check(`control: dragging a maximized standard window restores it (pointer ${standardOffset} px below its top)`, !isMaximized(standard));
 	maximize(win);
+	focus(win);
 }
 
 function dragMaximized(): void { tbPointer(id, 300, 16, PRESS); }
@@ -183,8 +202,9 @@ function pullDownOn(): void { tbPointerBy(0, 60, MOVE); }
 
 function pulled(): void {
 	dragOnPress = false;
-	check(`dragging a maximized window restores it under the pointer (${size()}, pointer ${tbPointerBelowTop(id)} px below its top)`,
-		!isMaximized(win) && clientIs(WIDTH, HEIGHT) && tbPointerBelowTop(id) >= 0 && tbPointerBelowTop(id) <= 31 * scale);
+	const offset = tbPointerBelowTop(id);
+	check(`dragging a maximized window restores it as a standard one (${size()}, pointer ${offset} px below its top)`,
+		!isMaximized(win) && clientIs(WIDTH, HEIGHT) && near(offset, standardOffset, 2));
 	tbPointer(id, 200, 2, PRESS);
 }
 
@@ -210,8 +230,9 @@ function snapped(): void {
 }
 
 const steps: Array<() => void> = [
-	frame, maximized, restored, doubleClicked, hoverButton, onButton, pressButton, releaseButton, leaveButton, leaveWindow, dragStrip,
-	moveStrip, moveStripOn, dropStrip, dragged, clicked, dragMaximized, pullDown, pullDownOn, dropStrip, pulled, pullTop, pullTopOn, dropStrip, resized, snapped,
+	frame, maximized, restored, doubleClicked, hoverButton, onButton, pressButton, releaseButton, leaveButton, overContent, leaveWindow, dragStrip,
+	moveStrip, moveStripOn, dropStrip, dragged, clicked,
+	dragStandard, pullDown, pullDownOn, dropStrip, standardPulled, dragMaximized, pullDown, pullDownOn, dropStrip, pulled, pullTop, pullTopOn, dropStrip, resized, snapped,
 ];
 
 function run(index: number): void {
@@ -226,7 +247,7 @@ function run(index: number): void {
 
 onPointer((e: PointerEvent): void => {
 	if (e.window != id) return;
-	if (e.kind == PointerKind.Motion && seen[seen.length - 1] != "motion") seen.push("motion");
+	if (e.kind == PointerKind.Motion && (seen.length == 0 || seen[seen.length - 1] != "motion")) seen.push("motion");
 	if (e.kind == PointerKind.Leave) seen.push("leave");
 	if (e.kind != PointerKind.Button) return;
 	seen.push(e.pressed ? "press" : "release");

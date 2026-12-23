@@ -63,16 +63,24 @@ int tbWorkWidth(int window) {
     return mi.rcWork.right - mi.rcWork.left;
 }
 
+static int s_held;
+
+static void pressLeft(int down) {
+    INPUT press = { INPUT_MOUSE };
+    press.mi.dwFlags = down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
+    SendInput(1, &press, sizeof press);
+    s_held = down;
+}
+
+static void releaseAtExit(void) { if (s_held) pressLeft(0); }
+
 static void pointerTo(POINT p, int button) {
     INPUT in = { INPUT_MOUSE };
     in.mi.dx = MulDiv(p.x - GetSystemMetrics(SM_XVIRTUALSCREEN), 65536, GetSystemMetrics(SM_CXVIRTUALSCREEN)) + 32;
     in.mi.dy = MulDiv(p.y - GetSystemMetrics(SM_YVIRTUALSCREEN), 65536, GetSystemMetrics(SM_CYVIRTUALSCREEN)) + 32;
     in.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
     SendInput(1, &in, sizeof in);
-    if (button == 0) return;
-    INPUT press = { INPUT_MOUSE };
-    press.mi.dwFlags = button == 1 ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
-    SendInput(1, &press, sizeof press);
+    if (button != 0) pressLeft(button == 1);
 }
 
 void tbPointer(int window, int x, int y, int button) { pointerTo(screenPoint(ionWinHwnd(window), x, y), button); }
@@ -127,5 +135,5 @@ int tbScreenshot(const char *path) {
     return ok;
 }
 
-void tbKeepPointer(void) { GetCursorPos(&s_kept); }
+void tbKeepPointer(void) { GetCursorPos(&s_kept); atexit(releaseAtExit); }
 void tbRestorePointer(void) { SetCursorPos(s_kept.x, s_kept.y); }
