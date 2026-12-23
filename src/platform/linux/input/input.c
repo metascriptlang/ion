@@ -554,6 +554,20 @@ static void onPointer(IonLinuxWindowState *st, GtkEventController *controller, G
     }
 }
 
+void ionLinuxReleasePrimary(IonLinuxWindowState *st, GdkModifierType state) {
+    if (!(s_buttonsDown & (1 << 1))) return;
+    s_buttonsDown &= ~(1 << 1);
+    IonInputRecord r;
+    memset(&r, 0, sizeof r);
+    r.type = ION_INPUT_BUTTON;
+    r.window = st->id;
+    r.x = st->lastX;
+    r.y = st->lastY;
+    r.p1 = 1;
+    r.mods = modsFromState(state);
+    ion_input_push_record(&r);
+}
+
 // The wheel comes from GTK's scroll controller, as GTK's own widgets take it: on X11 through Xwayland
 // (GTK 4.22, rtx) the legacy event of a notch reads GDK_SCROLL_UP whichever way the wheel turns,
 // while the controller's deltas carry the direction. GTK's dy grows downwards, Ion's upwards.

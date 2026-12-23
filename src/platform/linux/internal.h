@@ -32,6 +32,7 @@ void ionLinuxAttachInput(IonLinuxWindowState *st);
 void ionLinuxDetachInput(IonLinuxWindowState *st);
 void ionLinuxUpdateContentFocus(IonLinuxWindowState *st);
 void ionLinuxPushResize(IonLinuxWindowState *st, int logicalW, int logicalH);
+void ionLinuxReleasePrimary(IonLinuxWindowState *st, GdkModifierType state);
 
 // Scheme registration latches into the WebKitWebContext: call before any view is created.
 void ionInstallSchemeHandlers(WebKitWebContext *ctx);

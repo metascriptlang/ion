@@ -453,7 +453,8 @@ int ionWindowTitleBarLeading(IonWindowId id) {
 }
 
 // tao's drag_window (platform_impl/linux/event_loop.rs WindowRequest::DragWindow) on GTK 4: the
-// compositor moves the toplevel from the pointer's position while button 1 stays down.
+// compositor moves the toplevel from the pointer's position while button 1 stays down. It takes the
+// release too, so the press ends here, as GtkWindowHandle resets its gestures after its own begin_move.
 void ionWindowStartDrag(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return;
@@ -464,6 +465,7 @@ void ionWindowStartDrag(IonWindowId id) {
     GdkModifierType mask;
     if (pointer == NULL || !gdk_surface_get_device_position(surface, pointer, &x, &y, &mask) || !(mask & GDK_BUTTON1_MASK)) return;
     gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), pointer, 1, x, y, GDK_CURRENT_TIME);
+    ionLinuxReleasePrimary(st, mask);
 }
 
 // GtkWindowHandle's double click (gtkwindowhandle.c perform_titlebar_action): the window server's own
