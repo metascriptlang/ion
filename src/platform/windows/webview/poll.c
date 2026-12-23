@@ -29,6 +29,8 @@
 #include <dxgi.h>
 #include <stdio.h>
 
+extern double msTimeMonotonic(void);
+
 static IonWindowId   s_lastWevtId   = ION_WINDOW_INVALID;
 static int           s_lastWevtType = 0;
 static int           s_quit;
@@ -178,7 +180,11 @@ static void notePacingMonitor(void) {
 }
 
 static double tickMs(void) {
-    return (double)InterlockedCompareExchange64(&s_tickCounter, 0, 0) * 1000.0 / (double)s_freq.QuadPart;
+    LARGE_INTEGER tick, now;
+    tick.QuadPart = InterlockedCompareExchange64(&s_tickCounter, 0, 0);
+    double programNow = msTimeMonotonic();
+    QueryPerformanceCounter(&now);
+    return programNow + qpcMs(now, tick);
 }
 
 static BOOL CALLBACK createWake(PINIT_ONCE once, PVOID param, PVOID *ctx) {
