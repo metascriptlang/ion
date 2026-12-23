@@ -1,9 +1,10 @@
 import { Project, Graph, Platform, Slot } from "./description";
 import { resolve } from "./resolve";
-import { xcodeProject, iosEntry, iosEntryFile, infoPlists } from "./xcode";
-import { gradleProject, GeneratedFile, wrapperFiles } from "./gradle";
+import { xcodeProject, iosEntry, iosEntryFile, infoPlists, iconCatalogs } from "./xcode";
+import { gradleProject, GeneratedFile, CopiedFile, wrapperFiles } from "./gradle";
+import { iconImages } from "./icon";
 import { visualStudioProject } from "./visualStudio";
-import { exists, isFile, isDir, ensureDir, readFile, readLines, remove, writeFile, copyFile, chmod, realpath, removeAll } from "std/fs";
+import { exists, isFile, isDir, ensureDir, readFile, readLines, remove, writeFile, copyFile, chmod, realpath, removeAll, fileSize, modifiedTime } from "std/fs";
 import { dirname, basename, join } from "std/fs/path";
 
 function makeDirectories(path: string): Result<void, string> {
@@ -48,6 +49,7 @@ export function render(graph: Graph, sourceRoot: string, compiler: string, tools
 		files.push({ path: graph.name + ".xcodeproj/project.pbxproj", content: pbx });
 		if (has(apple, Platform.Ios)) files.push({ path: iosEntryFile, content: iosEntry() });
 		for (const plist of try infoPlists(apple)) files.push(plist);
+		for (const catalog of iconCatalogs(apple)) files.push(catalog);
 	}
 	const android = platformGraph(graph, true);
 	if (android.targets.length == 0) return Result.ok(files);
@@ -63,6 +65,11 @@ function writeChanged(path: string, content: string): boolean {
 	return (current.ok && current.value == content) || writeFile(path, content).ok;
 }
 
+function copyChanged(source: string, path: string): boolean {
+	const current = isFile(path) && fileSize(path) == fileSize(source) && modifiedTime(path) >= modifiedTime(source);
+	return current || copyFile(source, path).ok;
+}
+
 function removeDropped(output: string, kept: Vec<string>): Result<void, string> {
 	const previous = readLines(output + "/" + generatedList);
 	if (!previous.ok) return Result.ok(null);
@@ -73,12 +80,17 @@ function removeDropped(output: string, kept: Vec<string>): Result<void, string> 
 	return Result.ok(null);
 }
 
-function write(output: string, files: Vec<GeneratedFile>, graph: Graph, tools: string): Result<void, string> {
+function write(output: string, files: Vec<GeneratedFile>, copies: Vec<CopiedFile>, root: string, graph: Graph, tools: string): Result<void, string> {
 	try makeDirectories(output);
 	for (const file of files) {
 		const path = output + "/" + file.path;
 		try makeDirectories(dirname(path));
 		if (!writeChanged(path, file.content)) return Result.err("cannot write " + path);
+	}
+	for (const copy of copies) {
+		const path = output + "/" + copy.path;
+		try makeDirectories(dirname(path));
+		if (!copyChanged(root + "/" + copy.source, path)) return Result.err("cannot copy " + copy.source + " to " + path);
 	}
 	if (has(graph, Platform.Android)) {
 		for (const vendored of wrapperFiles) {
@@ -93,6 +105,7 @@ function write(output: string, files: Vec<GeneratedFile>, graph: Graph, tools: s
 	if (!writeChanged(output + "/graph.json", JSON.stringify(graph))) return Result.err("cannot write graph");
 	let kept: Vec<string> = has(graph, Platform.Android) ? [...wrapperFiles] : [];
 	for (const file of files) kept.push(file.path);
+	for (const copy of copies) kept.push(copy.path);
 	try removeDropped(output, kept);
 	if (!writeFile(output + "/" + generatedList, kept.join("\n") + "\n").ok) return Result.err("cannot write " + generatedList);
 	return Result.ok(null);
@@ -118,11 +131,12 @@ export function generate(project: Project, root: string, output: string, compile
 		}
 	}
 	const files = try render(graph, sourceRoot, compiler, tools);
+	const copies = try iconImages(graph, sourceRoot);
 	const regenerating = isFile(output + "/" + generatedList) && !has(graph, Platform.Windows);
 	if (exists(output) && !regenerating) {
 		return Result.err("output already exists: " + output + (has(graph, Platform.Windows) ? "" : " (only a directory an earlier generate wrote is updated in place)"));
 	}
-	const written = write(output, files, graph, tools);
+	const written = write(output, files, copies, sourceRoot, graph, tools);
 	if (!written.ok) {
 		if (!regenerating) removeAll(output);
 		return Result.err(written.error);

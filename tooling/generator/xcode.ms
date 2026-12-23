@@ -1,5 +1,5 @@
 import { Graph, Target, PlacedFile, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation, ScreenEdge } from "./description";
-import { GeneratedFile } from "./gradle";
+import { GeneratedFile, CopiedFile } from "./gradle";
 import { join, basename } from "std/fs/path";
 import { isDir } from "std/fs";
 
@@ -25,6 +25,7 @@ function buildSettings(target: Target): string {
 			"INFOPLIST_KEY_UILaunchScreen_Generation = YES; " +
 			"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; " +
 			orientations(target.orientation) +
+			(target.icon != "" ? "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; " : "") +
 			"CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; " + launchStatusBar(target.statusBar),
 		Platform.Android => "",
 		Platform.Windows => "",
@@ -140,6 +141,39 @@ export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 		});
 	}
 	return Result.ok(files);
+}
+
+function iconCatalog(target: Target): string {
+	return target.name + "-Assets.xcassets";
+}
+
+export function iosIconImage(target: Target): CopiedFile {
+	return { path: iconCatalog(target) + "/AppIcon.appiconset/AppIcon.png", source: target.icon };
+}
+
+export function iconCatalogs(graph: Graph): Vec<GeneratedFile> {
+	let files: Vec<GeneratedFile> = [];
+	const info = "\"info\": { \"author\": \"xcode\", \"version\": 1 }";
+	for (const target of graph.targets) {
+		if (target.icon == "") continue;
+		files.push({ path: iconCatalog(target) + "/Contents.json", content: "{ " + info + " }\n" });
+		files.push({
+			path: iconCatalog(target) + "/AppIcon.appiconset/Contents.json",
+			content: "{ \"images\": [{ \"filename\": \"AppIcon.png\", \"idiom\": \"universal\", \"platform\": \"ios\", \"size\": \"1024x1024\" }], " + info + " }\n",
+		});
+	}
+	return files;
+}
+
+function iconPhase(target: Target, base: int32): CopyPhases {
+	if (target.icon == "") return { objects: "", phases: "", references: "" };
+	return {
+		objects: `${id(base + 10)} = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ${quote(iconCatalog(target))}; sourceTree = "<group>"; };\n` +
+			`${id(base + 11)} = { isa = PBXBuildFile; fileRef = ${id(base + 10)}; };\n` +
+			`${id(base + 12)} = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (${id(base + 11)},); runOnlyForDeploymentPostprocessing = 0; };\n`,
+		phases: id(base + 12) + ",",
+		references: id(base + 10) + ",",
+	};
 }
 
 export const iosEntryFile = "IonMain.m";
@@ -332,13 +366,16 @@ export function xcodeProject(graph: Graph, root: string, compiler: string): Resu
 		const copies = copyPhases(graph, target, root, i);
 		objects += copies.objects;
 		sources += copies.references;
+		const icon = iconPhase(target, base);
+		objects += icon.objects;
+		sources += icon.references;
 		const entry = root + "/" + target.entry;
 		const script = target.platform() == Platform.Ios ? iosScript(entry, compiler, target.statusBar, target.swiftSources.length == 0 ? "" : target.name + "Swift", defineFlags(target)) :
 			"set -eu\ncd " + shellQuote(root) +
 			"\nmkdir -p \"$TARGET_BUILD_DIR/" + target.name + ".app/Contents/MacOS\"\n" +
 			shellQuote(compiler) + " build " + shellQuote(target.entry) +
 			" --target=c --cc=clang" + defineFlags(target) + " --output=\"$TARGET_BUILD_DIR/$EXECUTABLE_PATH\"\n";
-		objects += `${targetId} = { isa = PBXNativeTarget; name = ${quote(target.name)}; productName = ${quote(target.name)}; productType = "com.apple.product-type.application"; productReference = ${id(base + 1)}; buildConfigurationList = ${id(base + 2)}; buildPhases = (${id(base + 5)},${copies.phases}); buildRules = (); dependencies = (${dependencies}); };\n`;
+		objects += `${targetId} = { isa = PBXNativeTarget; name = ${quote(target.name)}; productName = ${quote(target.name)}; productType = "com.apple.product-type.application"; productReference = ${id(base + 1)}; buildConfigurationList = ${id(base + 2)}; buildPhases = (${id(base + 5)},${icon.phases}${copies.phases}); buildRules = (); dependencies = (${dependencies}); };\n`;
 		objects += `${id(base + 1)} = { isa = PBXFileReference; explicitFileType = wrapper.application; path = ${quote(target.name + ".app")}; sourceTree = BUILT_PRODUCTS_DIR; };\n`;
 		objects += `${id(base + 2)} = { isa = XCConfigurationList; buildConfigurations = (${id(base + 3)},${id(base + 4)},); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };\n`;
 		objects += `${id(base + 3)} = { isa = XCBuildConfiguration; name = Debug; buildSettings = { ${buildSettings(target)} }; };\n`;

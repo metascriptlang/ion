@@ -6,6 +6,11 @@ export struct GeneratedFile {
 	content: string;
 }
 
+export struct CopiedFile {
+	path: string;
+	source: string;
+}
+
 export const nativeLibrary = "metascript";
 export const wrapperFiles: Vec<string> = ["gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar"];
 
@@ -511,6 +516,46 @@ function screenOrientation(orientation: Orientation): Vec<string> {
 	};
 }
 
+const resources = "app/src/main/res/";
+
+export function androidIconImages(target: Target): Vec<CopiedFile> {
+	const layers = target.android.adaptiveIcon;
+	let images: Vec<CopiedFile> = [{ path: resources + "mipmap-nodpi/app_icon.png", source: target.icon }];
+	if (layers.foreground != "") images.push({ path: resources + "mipmap-nodpi/ic_launcher_foreground.png", source: layers.foreground });
+	if (layers.monochrome != "") images.push({ path: resources + "mipmap-nodpi/ic_launcher_monochrome.png", source: layers.monochrome });
+	return images;
+}
+
+// `ic_launcher` is the icon itself below API 26, which has no adaptive icons, and the adaptive icon from there on.
+function iconResources(target: Target): Vec<GeneratedFile> {
+	if (target.icon == "") return [];
+	const layers = target.android.adaptiveIcon;
+	return [
+		{
+			path: resources + "values/icon.xml",
+			content: lines([
+				"<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+				"<resources>",
+				"\t<color name=\"ic_launcher_background\">" + layers.background + "</color>",
+				"\t<item type=\"mipmap\" name=\"ic_launcher\">@mipmap/app_icon</item>",
+				"</resources>",
+			]),
+		},
+		{
+			path: resources + "mipmap-anydpi-v26/ic_launcher.xml",
+			content: lines([
+				"<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+				"<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">",
+				"\t<background android:drawable=\"@color/ic_launcher_background\" />",
+				...(layers.foreground != "" ? ["\t<foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />"] :
+					["\t<foreground>", "\t\t<inset android:drawable=\"@mipmap/app_icon\" android:inset=\"16.67%\" />", "\t</foreground>"]),
+				...(layers.monochrome != "" ? ["\t<monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\" />"] : []),
+				"</adaptive-icon>",
+			]),
+		},
+	];
+}
+
 function manifest(target: Target): string {
 	return lines([
 		"<?xml version=\"1.0\" encoding=\"utf-8\"?>",
@@ -518,6 +563,7 @@ function manifest(target: Target): string {
 		...usesPermissions(target.android.permissions),
 		"\t<application",
 		"\t\tandroid:allowBackup=\"false\"",
+		...(target.icon != "" ? ["\t\tandroid:icon=\"@mipmap/ic_launcher\""] : []),
 		"\t\tandroid:label=\"@string/app_name\"",
 		"\t\tandroid:supportsRtl=\"true\"",
 		"\t\tandroid:theme=\"@android:style/Theme.Material.Light.NoActionBar\">",
@@ -699,10 +745,11 @@ export function gradleProject(graph: Graph, root: string, compiler: string): Res
 		{ path: "app/proguard-rules.pro", content: lines(["-keep class " + bootstrapPackage + ".NativeApp { native <methods>; }"]) },
 		{ path: "app/src/main/AndroidManifest.xml", content: manifest(target) },
 		{
-			path: "app/src/main/res/values/strings.xml",
+			path: resources + "values/strings.xml",
 			content: lines(["<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>", "\t<string name=\"app_name\">" + xml(target.name) + "</string>", "</resources>"]),
 		},
 		{ path: bootstrapPath + "MainActivity.java", content: mainActivity(target) },
 		{ path: bootstrapPath + "NativeApp.java", content: nativeApp() },
+		...iconResources(target),
 	]);
 }

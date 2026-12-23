@@ -46,6 +46,17 @@ export struct Placement {
 	directory: string;
 }
 
+// The layers of Android's adaptive icon, as Expo's `android.adaptiveIcon`. Without a `foreground` the
+// target's `icon` is drawn into the 72 of 108dp every launcher shows; a `foreground` or a `monochrome`
+// (themed icons, Android 13) is a whole 108dp layer.
+export struct AdaptiveIcon {
+	foreground: string;
+	background: string;
+	monochrome: string;
+}
+
+export const adaptiveIconDefaults: AdaptiveIcon = { foreground: "", background: "#FFFFFF", monochrome: "" };
+
 export struct AndroidSettings {
 	minSdk: int32;
 	compileSdk: int32;
@@ -54,10 +65,11 @@ export struct AndroidSettings {
 	abi: string;
 	javaVersion: int32;
 	permissions: Vec<string>;
+	adaptiveIcon: AdaptiveIcon;
 }
 
 const androidDefaults: AndroidSettings = {
-	minSdk: 24, compileSdk: 36, targetSdk: 36, ndkVersion: "28.0.13004108", abi: "arm64-v8a", javaVersion: 17, permissions: [],
+	minSdk: 24, compileSdk: 36, targetSdk: 36, ndkVersion: "28.0.13004108", abi: "arm64-v8a", javaVersion: 17, permissions: [], adaptiveIcon: adaptiveIconDefaults,
 };
 
 export enum InfoPlistKind { Boolean, String }
@@ -134,6 +146,8 @@ export struct Target {
 	entry: string;
 	bundleId: string;
 	dependencies: Vec<string>;
+	// The iOS and Android app icon: a 1024x1024 PNG with no alpha channel, or "" for none. The platforms make every other size.
+	icon: string;
 	assets: Vec<Asset>;
 	files: Vec<Placement>;
 	developmentTeam: string;
@@ -195,7 +209,7 @@ export struct Graph {
 function application(name: string, entry: string, destinations: Vec<Platform>, arch: Arch, deploymentTarget: string): Target {
 	return {
 		name, entry, destinations, arch, deploymentTarget,
-		bundleId: "", dependencies: [], assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], defines: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], icon: "", assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], defines: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
 

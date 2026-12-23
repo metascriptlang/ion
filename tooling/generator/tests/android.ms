@@ -515,4 +515,48 @@ function definesReachEveryBuild(): void {
 	refuse(["statusBarHidden"], "define 'statusBarHidden' of 'Game' is set by the generator");
 }
 definesReachEveryBuild();
+function appIcon(): void {
+	const layered = (foreground: string, background: string, monochrome: string): Target => {
+		const game = Target.mobileApp("Game", "main.ms");
+		return { ...game, icon: "icon/app.png", android: { ...game.android, adaptiveIcon: { foreground, background, monochrome } } };
+	};
+	const describe = (target: Target): Project => ({ name: "Game", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+	const rendered = (target: Target): Vec<GeneratedFile> => {
+		const graph = resolve(describe(target));
+		const files: Result<Vec<GeneratedFile>, string> = graph.ok ? renderProjects(graph.value, "/source", "/msc", "tooling/generator") : Result.err(graph.error);
+		if (files.ok) return files.value;
+		check(false, "a target with an icon renders: " + files.error);
+		return [];
+	};
+	const plain = rendered({ ...Target.mobileApp("Game", "main.ms"), icon: "icon/app.png" });
+	const pbx = file(plain, "Game.xcodeproj/project.pbxproj");
+	check(pbx.split("ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ").length == 3, "both iOS configurations name the icon");
+	check(pbx.includes("isa = PBXResourcesBuildPhase;") && pbx.includes("lastKnownFileType = folder.assetcatalog; path = \"Game-Assets.xcassets\"; sourceTree = \"<group>\""), "Xcode compiles the icon's catalog");
+	check(file(plain, "Game-Assets.xcassets/AppIcon.appiconset/Contents.json").includes("\"filename\": \"AppIcon.png\", \"idiom\": \"universal\", \"platform\": \"ios\", \"size\": \"1024x1024\""), "one image serves every iOS size");
+	check(file(plain, "app/src/main/AndroidManifest.xml").includes("android:icon=\"@mipmap/ic_launcher\""), "the Android application names the icon");
+	const adaptive = "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml";
+	const values = "app/src/main/res/values/icon.xml";
+	check(file(plain, adaptive).includes("<inset android:drawable=\"@mipmap/app_icon\" android:inset=\"16.67%\" />") && !file(plain, adaptive).includes("monochrome"), "the icon fills the visible part of the adaptive icon");
+	check(file(plain, values).includes("<item type=\"mipmap\" name=\"ic_launcher\">@mipmap/app_icon</item>") && file(plain, values).includes(">#FFFFFF</color>"), "Android below 8 shows the icon itself");
+	const layers = rendered(layered("icon/front.png", "#0C0705", "icon/mono.png"));
+	check(file(layers, adaptive).includes("<foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />") && !file(layers, adaptive).includes("inset"), "a declared foreground is a whole layer");
+	check(file(layers, adaptive).includes("<monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\" />"), "a declared monochrome is a layer");
+	check(file(layers, values).includes("<color name=\"ic_launcher_background\">#0C0705</color>"), "the declared background colour");
+	const none = rendered(Target.mobileApp("Game", "main.ms"));
+	check(!none.some((generated) => generated.path.includes("Assets.xcassets") || generated.path.includes("mipmap") || generated.path == values) &&
+		!file(none, "Game.xcodeproj/project.pbxproj").includes("APPICON") && !file(none, "app/src/main/AndroidManifest.xml").includes("android:icon"), "a target without an icon generates none of it");
+	const refuse = (target: Target, message: string): void => {
+		const refused = resolve(describe(target));
+		check(!refused.ok && refused.error == message, message + (refused.ok ? "" : " (got: " + refused.error + ")"));
+	};
+	refuse({ ...layered("", "#0C0705", ""), icon: "" }, "android.adaptiveIcon of 'Game' needs the target's icon");
+	refuse({ ...layered("", "#FFFFFF", "icon/mono.png"), icon: "" }, "android.adaptiveIcon of 'Game' needs the target's icon");
+	refuse({ ...Target.app("Game", "main.ms"), icon: "icon/app.png" }, "icon of 'Game' applies to iOS and Android targets only");
+	refuse({ ...Target.windowsApp("Game", "main.ms"), icon: "icon/app.png" }, "icon of 'Game' applies to iOS and Android targets only");
+	refuse({ ...layered("", "#FFFFFF", ""), icon: "../app.png" }, "icon image of 'Game' must be a relative path inside the source directory: ../app.png");
+	for (const color of ["red", "#12", "#GGGGGG", "0C0705", "#0C07050"]) {
+		refuse(layered("", color, ""), "android.adaptiveIcon.background of 'Game' must be #RGB, #ARGB, #RRGGBB or #AARRGGBB, got '" + color + "'");
+	}
+}
+appIcon();
 console.log("android: " + passed.toString() + " assertions passed");

@@ -12,6 +12,7 @@ import {
 	archName,
 	slotName,
 	assetCopy,
+	adaptiveIconDefaults,
 } from "./description";
 import { basename } from "std/fs/path";
 
@@ -185,6 +186,30 @@ function place(ref graph: Graph, owner: string, target: Target, placement: Place
 	return Result.ok(null);
 }
 
+function validColor(value: string): boolean {
+	if (!value.startsWith("#") || ![4, 5, 7, 9].includes(value.length)) return false;
+	return value.slice(1).split("").every((digit) => "0123456789abcdefABCDEF".includes(digit));
+}
+
+function checkIcon(target: Target): Result<void, string> {
+	const layers = target.android.adaptiveIcon;
+	const ofTarget = " of " + quoted(target.name);
+	if (target.icon == "") {
+		if (layers.foreground == "" && layers.monochrome == "" && layers.background == adaptiveIconDefaults.background) return Result.ok(null);
+		return Result.err("android.adaptiveIcon" + ofTarget + " needs the target's icon");
+	}
+	if (!target.destinations.includes(Platform.Ios) && !target.destinations.includes(Platform.Android)) {
+		return Result.err("icon" + ofTarget + " applies to iOS and Android targets only");
+	}
+	for (const path of [target.icon, layers.foreground, layers.monochrome]) {
+		if (path != "" && !validRelativePath(path)) return Result.err("icon image" + ofTarget + " must be a relative path inside the source directory: " + path);
+	}
+	if (!validColor(layers.background)) {
+		return Result.err("android.adaptiveIcon.background" + ofTarget + " must be #RGB, #ARGB, #RRGGBB or #AARRGGBB, got " + quoted(layers.background));
+	}
+	return Result.ok(null);
+}
+
 function apple(platform: Platform): boolean {
 	return platform == Platform.Macos || platform == Platform.Ios;
 }
@@ -230,6 +255,7 @@ export function resolve(this project: Project): Result<Graph, string> {
 		if (!ios && !android && target.orientation != Orientation.Any) {
 			return Result.err("orientation of " + quoted(target.name) + " applies to iOS and Android targets only");
 		}
+		try checkIcon(target);
 		const gestures = target.systemGestures;
 		if (!ios && (gestures.deferredEdges.length > 0 || gestures.homeIndicatorAutoHidden)) {
 			return Result.err("systemGestures.deferredEdges and homeIndicatorAutoHidden of " + quoted(target.name) + " apply to iOS targets only");
