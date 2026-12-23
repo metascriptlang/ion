@@ -159,7 +159,11 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     // tao window.rs gives a window an empty titlebar so that the client draws the frame: GTK then keeps
     // the shadow and the resize edges, and the server draws no titlebar. Only before the window is shown.
     st->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
-    if (st->titleBarOverlay) gtk_window_set_titlebar(GTK_WINDOW(win), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));
+    if (st->titleBarOverlay) {
+        GtkWidget *hiddenBar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_visible(hiddenBar, FALSE);
+        gtk_window_set_titlebar(GTK_WINDOW(win), hiddenBar);
+    }
     if (flags & ION_WIN_ALWAYS_ON_TOP) st->wantAbove = 1;
     if (flags & ION_WIN_CENTERED) {
         fprintf(stderr, "[ion] createWindow: Centered ignored, GTK4 cannot place a window; the compositor does\n");
