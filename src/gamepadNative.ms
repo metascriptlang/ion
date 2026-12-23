@@ -1,10 +1,15 @@
-// The C side of gamepad.ms: the page's own gamepads in a browser, else SDL's gamepad part, compiled from
+// The C side of gamepad.ms: the page's own gamepads in a browser, on Android those a small Java library
+// reads at the activity's window, else SDL's gamepad part, compiled from
 // vendor/sdl on Windows and Linux. The file lists are Godot's drivers/sdl/SCsub; an app without gamepads
 // compiles none of them.
 import { exec } from "std/process";
+import { androidLibrary } from "./android";
 
 when (emcc) {
 	@compile("./platform/web/gamepad.c");
+} else when (android) {
+	@compile("./platform/android/core/gamepad.c");
+	androidLibrary("./platform/android/gamepad");
 } else {
 	@compile("./platform/common/gamepad.c");
 }

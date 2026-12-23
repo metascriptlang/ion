@@ -39,6 +39,7 @@ project({
 			"src/**/*.m",
 			"src/**/*.cpp",
 			"src/**/*.hpp",
+			"src/platform/android/gamepad/**",
 			"vendor/**",
 			"scripts/**",
 			"assets/**",
