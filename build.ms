@@ -39,7 +39,7 @@ project({
 			"src/**/*.m",
 			"src/**/*.cpp",
 			"src/**/*.hpp",
-			"vendor/webview2/**",
+			"vendor/**",
 			"scripts/**",
 			"assets/**",
 		],
