@@ -1,0 +1,18 @@
+#ifndef ION_EXAMPLE_TITLE_BAR_LINUX_H
+#define ION_EXAMPLE_TITLE_BAR_LINUX_H
+
+void tlBind(void *root);
+// The content's top-left inside the window (without the shadow), its size, and the shadow's width.
+int tlRootX(void);
+int tlRootY(void);
+int tlRootW(void);
+int tlRootH(void);
+int tlWindowH(void);
+int tlShadow(void);
+int tlHasClass(const char *name);
+int tlIsWayland(void);
+// The X11 content window's box against the content widget's place on its surface: 1 equal, 0 not.
+int tlContentPlaced(long long xid);
+void tlDoubleClickSetting(const char *action);
+
+#endif

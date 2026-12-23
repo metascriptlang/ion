@@ -4,7 +4,7 @@
 
 import {
 	createWindow, defaultOptions, runLoop, onWindowEvent, windowRoot,
-	show, hide, focus, minimize, maximize,
+	show, hide, focus, minimize, maximize, unmaximize, isMaximized,
 	setTitle, setSize, setPosition, setAlwaysOnTop, setDecorations,
 	WindowEventCloseRequested, WindowEventDestroyed, WindowEventFocused,
 	WindowEventBlurred, WindowEventResized, WindowEventMoved, Window,
@@ -31,7 +31,7 @@ extern function wcActive(): int32;
 extern function wcUserClose(): void;
 
 const STEP_MS = 700;
-const LAST_STEP = 15;
+const LAST_STEP = 17;
 const TITLE = "Ion é中文 controls";
 
 let failures = 0;
@@ -102,15 +102,21 @@ function act(win: Window, i: int32): void {
 		stepName = "maximize";
 		maximize(win);
 	} else if (i === 11) {
+		stepName = "unmaximize";
+		unmaximize(win);
+	} else if (i === 12) {
+		stepName = "maximize again";
+		maximize(win);
+	} else if (i === 13) {
 		stepName = "setSize 640x360 from maximized";
 		setSize(win, 640 as int32, 360 as int32);
-	} else if (i === 12) {
+	} else if (i === 14) {
 		stepName = "minimize";
 		minimize(win);
-	} else if (i === 13) {
+	} else if (i === 15) {
 		stepName = "focus from minimized";
 		focus(win);
-	} else if (i === 14) {
+	} else if (i === 16) {
 		stepName = "minimize the key window";
 		minimize(win);
 	} else {
@@ -147,20 +153,23 @@ function verify(win: Window, i: int32): void {
 	} else if (i === 9) {
 		check("visible", wcVisible() !== (0 as int32));
 	} else if (i === 10) {
-		check("maximized", wcMaximized() !== (0 as int32));
+		check("maximized", wcMaximized() !== (0 as int32) && isMaximized(win));
 		check("not minimized", wcMinimized() === (0 as int32));
 		expectEvent(WindowEventResized, false);
 	} else if (i === 11) {
-		check("not maximized", wcMaximized() === (0 as int32));
-		expectClient(640 as int32, 360 as int32);
-	} else if (i === 12) {
-		check("minimized", wcMinimized() !== (0 as int32));
+		check("not maximized", wcMaximized() === (0 as int32) && !isMaximized(win));
+		expectClient(800 as int32, 450 as int32);
 	} else if (i === 13) {
+		check("not maximized", wcMaximized() === (0 as int32) && !isMaximized(win));
+		expectClient(640 as int32, 360 as int32);
+	} else if (i === 14) {
+		check("minimized", wcMinimized() !== (0 as int32));
+	} else if (i === 15) {
 		check("not minimized", wcMinimized() === (0 as int32));
 		check("visible", wcVisible() !== (0 as int32));
 		check("key window", wcActive() !== (0 as int32));
 		expectEvent(WindowEventFocused, false);
-	} else if (i === 14) {
+	} else if (i === 16) {
 		check("minimized", wcMinimized() !== (0 as int32));
 		expectEvent(WindowEventBlurred, false);
 	}
