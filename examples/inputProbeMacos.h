@@ -36,5 +36,9 @@ void ipMarked(void *root, const char *utf8, int caretUtf16);
 void ipCommit(void *root, const char *utf8);
 // 1 when the first responder is the WKWebView (or inside it).
 int ipWebviewIsFirstResponder(void *root);
+// An item of the menu bar as an open menu shows it: 1 enabled, 0 greyed, -1 when no menu `menu` has it.
+int ipMenuEnabled(const char *menu, const char *title);
+// Clicks that item.
+void ipMenuClick(const char *menu, const char *title);
 
 #endif

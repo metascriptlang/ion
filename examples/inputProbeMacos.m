@@ -184,6 +184,7 @@ static const CGEventField kWindowNumberField = (CGEventField)51;
 static CGEventFlags deviceFlags(int mods) {
     CGEventFlags f = 0;
     if (mods & 1) f |= kCGEventFlagMaskShift | 0x0002;
+    if (mods & 8) f |= kCGEventFlagMaskCommand | 0x0008;
     if (mods & 4) f |= kCGEventFlagMaskAlternate | ((mods & 256) ? 0x0040 : 0x0020);
     return f;
 }
@@ -211,4 +212,24 @@ void ipRestoreInputSource(void) {
     }
     for (id source in s_enabledHere.reverseObjectEnumerator) TISDisableInputSource((__bridge TISInputSourceRef)source);
     s_enabledHere = nil;
+}
+
+static NSMenu *openedMenu(const char *menu) {
+    NSMenu *m = [NSApp.mainMenu itemWithTitle:@(menu)].submenu;
+    if (m == nil) {
+        for (NSMenuItem *top in NSApp.mainMenu.itemArray) if ([top.submenu.title isEqualToString:@(menu)]) m = top.submenu;
+    }
+    [m update];
+    return m;
+}
+
+int ipMenuEnabled(const char *menu, const char *title) {
+    NSMenuItem *item = [openedMenu(menu) itemWithTitle:@(title)];
+    return item == nil ? -1 : item.enabled;
+}
+
+void ipMenuClick(const char *menu, const char *title) {
+    NSMenu *m = openedMenu(menu);
+    NSInteger i = [m indexOfItemWithTitle:@(title)];
+    if (i >= 0 && [m itemAtIndex:i].enabled) [m performActionForItemAtIndex:i];
 }
