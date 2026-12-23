@@ -290,6 +290,14 @@ gets `CADisableMinimumFrameDurationOnPhone = true`, without which a ProMotion
 iPhone caps display-link animation at 60 Hz; an app's own entry for that key
 (`plistBoolean("CADisableMinimumFrameDurationOnPhone", false)`) replaces it.
 
+`Target.displayName` (`"Under Realm"`, the target's name when empty) is the name
+the system shows: `CFBundleDisplayName` on iOS and macOS, `app_name` on Android,
+the file description and product name on Windows. The target's name stays in the
+bundle identity, the product and the file names, so it can change after the app
+ships. It is one line of text without `$(` or `${`, which Xcode would expand; a
+raw `CFBundleDisplayName` in `infoPlist` is refused, because Xcode keeps the
+build setting over it.
+
 `Target.urlSchemes` (`["neonnav"]`) lets the app open `neonnav://…` links, as
 Expo's `scheme` does: one `CFBundleURLTypes` entry named by the bundle id on
 macOS and iOS, and one `VIEW` + `BROWSABLE` intent filter on the Android
