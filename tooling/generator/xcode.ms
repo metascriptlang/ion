@@ -36,7 +36,7 @@ function buildSettings(target: Target): string {
 	return platform + signing + infoPlist + "ENABLE_USER_SCRIPT_SANDBOXING = NO; " +
 		"GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = " + quote(target.name) + "; " +
 		"PRODUCT_BUNDLE_IDENTIFIER = " + quote(target.bundleId) + "; " +
-		"INFOPLIST_KEY_CFBundleDisplayName = " + quote(target.name) + ";";
+		"INFOPLIST_KEY_CFBundleDisplayName = " + quote(target.shownName()) + ";";
 }
 
 // iPad multitasking requires all four orientations, so an app that narrows them runs full screen there.
@@ -126,6 +126,9 @@ export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 			body += "\t<key>VoidDeferredSystemGestureEdges</key>\n\t<array>\n" + edges + "\t</array>\n";
 		}
 		for (const entry of entries) {
+			if (entry.key == "CFBundleDisplayName") {
+				return Result.err("target '" + target.name + "' sets Info.plist key 'CFBundleDisplayName', which Xcode takes from its build setting: use displayName");
+			}
 			if (entry.key == "" || keys.includes(entry.key)) {
 				return Result.err("target '" + target.name + "' sets Info.plist key '" + entry.key + "' " + (entry.key == "" ? "with no name" : "twice"));
 			}

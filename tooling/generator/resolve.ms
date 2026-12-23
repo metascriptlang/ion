@@ -33,6 +33,15 @@ function validName(value: string): boolean {
 	return true;
 }
 
+// One line of text; Xcode expands "$(" and "${" in the build setting that carries it.
+function validDisplayName(value: string): boolean {
+	if (value != value.trim() || value.includes("$(") || value.includes("${")) return false;
+	for (let i = 0; i < value.byteLength; i += 1) {
+		if (value.byteAt(i) < 32 || value.byteAt(i) == 127) return false;
+	}
+	return true;
+}
+
 // RFC 3986 section 3.1: a letter, then letters, digits, "+", "-" or ".".
 function validScheme(value: string): boolean {
 	if (value == "") return false;
@@ -233,6 +242,7 @@ export function resolve(this project: Project): Result<Graph, string> {
 	for (let i = 0; i < graph.targets.length; i += 1) {
 		const target = graph.targets[i];
 		if (!validName(target.name)) return Result.err("invalid target name: " + quoted(target.name));
+		if (!validDisplayName(target.displayName)) return Result.err("invalid displayName of " + quoted(target.name) + ": " + quoted(target.displayName));
 		if (target.entry == "") return Result.err("target " + quoted(target.name) + " has no entry");
 		const destinations = target.destinations;
 		if (destinations.length == 0) return Result.err("target " + quoted(target.name) + " has no destinations");

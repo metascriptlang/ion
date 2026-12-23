@@ -40,9 +40,10 @@ function groovy(value: string): string {
 	return "'" + value.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
 }
 
-function xml(value: string): string {
-	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-		.replaceAll("\"", "&quot;").replaceAll("'", "\\'");
+function stringResource(value: string): string {
+	const text = value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"").replaceAll("'", "\\'")
+		.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+	return text.startsWith("@") || text.startsWith("?") ? "\\" + text : text;
 }
 
 function lines(values: Vec<string>): string {
@@ -746,7 +747,7 @@ export function gradleProject(graph: Graph, root: string, compiler: string): Res
 		{ path: "app/src/main/AndroidManifest.xml", content: manifest(target) },
 		{
 			path: resources + "values/strings.xml",
-			content: lines(["<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>", "\t<string name=\"app_name\">" + xml(target.name) + "</string>", "</resources>"]),
+			content: lines(["<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>", "\t<string name=\"app_name\">" + stringResource(target.shownName()) + "</string>", "</resources>"]),
 		},
 		{ path: bootstrapPath + "MainActivity.java", content: mainActivity(target) },
 		{ path: bootstrapPath + "NativeApp.java", content: nativeApp() },

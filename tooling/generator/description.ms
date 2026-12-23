@@ -140,6 +140,7 @@ export function toJSON(this asset: Readonly<Asset>): AssetCopy {
 // `deploymentTarget`, `infoPlist` on Apple's, `android` on Android) is read by that platform only.
 export struct Target {
 	name: string;
+	displayName: string;
 	destinations: Vec<Platform>;
 	arch: Arch;
 	deploymentTarget: string;
@@ -208,7 +209,7 @@ export struct Graph {
 
 function application(name: string, entry: string, destinations: Vec<Platform>, arch: Arch, deploymentTarget: string): Target {
 	return {
-		name, entry, destinations, arch, deploymentTarget,
+		name, displayName: "", entry, destinations, arch, deploymentTarget,
 		bundleId: "", dependencies: [], icon: "", assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], defines: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
@@ -231,6 +232,10 @@ export function mobileApp(this typeof Target, name: string, entry: string): Targ
 
 export function windowsApp(this typeof Target, name: string, entry: string): Target {
 	return application(name, entry, [Platform.Windows], Arch.X64, "");
+}
+
+export function shownName(this target: Target): string {
+	return target.displayName == "" ? target.name : target.displayName;
 }
 
 // The platform of a target in a resolved graph, where each target has one destination.

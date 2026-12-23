@@ -14,7 +14,7 @@ function xml(value: string): string {
 }
 
 function rcString(value: string): string {
-	return "\"" + value.replaceAll("\"", "\"\"") + "\"";
+	return "\"" + value.replaceAll("\\", "\\\\").replaceAll("\"", "\"\"") + "\"";
 }
 
 function windowsPath(path: string): string {
@@ -148,6 +148,7 @@ function vcxproj(target: Target, root: string): string {
 
 function resource(target: Target): string {
 	return crlf([
+		"#pragma code_page(65001)",
 		"1 24 " + rcString(target.name + ".manifest"),
 		"1 VERSIONINFO",
 		"FILEVERSION 1,0,0,0",
@@ -159,10 +160,10 @@ function resource(target: Target): string {
 		"  BEGIN",
 		"    BLOCK \"040904b0\"",
 		"    BEGIN",
-		"      VALUE \"FileDescription\", " + rcString(target.name),
+		"      VALUE \"FileDescription\", " + rcString(target.shownName()),
 		"      VALUE \"InternalName\", " + rcString(target.bundleId),
 		"      VALUE \"OriginalFilename\", " + rcString(target.name + ".exe"),
-		"      VALUE \"ProductName\", " + rcString(target.name),
+		"      VALUE \"ProductName\", " + rcString(target.shownName()),
 		"      VALUE \"FileVersion\", \"1.0.0.0\"",
 		"      VALUE \"ProductVersion\", \"1.0.0.0\"",
 		"    END",
