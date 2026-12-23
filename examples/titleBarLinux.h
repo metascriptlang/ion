@@ -14,5 +14,10 @@ int tlIsWayland(void);
 // The X11 content window's box against the content widget's place on its surface: 1 equal, 0 not.
 int tlContentPlaced(long long xid);
 void tlDoubleClickSetting(const char *action);
+// KWin's fake_input, for the pointer of the KWin that runs the probe; 0 when it is not offered. KWin
+// offers it to anyone only under KWIN_WAYLAND_NO_PERMISSION_CHECKS=1, which no desktop session sets.
+int tlFakePointer(void);
+// Screen position; button 0 moves only, 1 then presses, 2 then releases.
+void tlPointer(int x, int y, int button);
 
 #endif
