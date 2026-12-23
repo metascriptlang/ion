@@ -227,7 +227,7 @@ try:
     first = settle(lambda seen: any(e.startswith("resize ") for e in seen))
     assert first[0] == "start value=17" and "resume value=17" in first
     assert "listener=attached" in first, f"Debug did not attach the library listener: {first}"
-    assert "asset marker=ion asset nested=nested asset missing=no asset assets/none.txt" in first, f"assets: {first}"
+    assert "asset marker=ion asset nested=nested asset missing=no asset assets/none.txt threads=0 wrong" in first, f"assets: {first}"
     granted = run("permissions", [adb, "shell", "dumpsys", "package", package])
     assert re.search(r"android\.permission\.INTERNET: granted=true", granted), "the app was not granted INTERNET"
     requested = re.search(r"requested permissions:\n((?:\s+\S+\n)+)", granted).group(1).split()
