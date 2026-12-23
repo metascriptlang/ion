@@ -346,6 +346,35 @@ function urlSchemesDeclared(): void {
 	check(!clash.ok && clash.error == "target 'Tablet' sets Info.plist key 'CFBundleURLTypes' twice", "a raw CFBundleURLTypes beside urlSchemes is refused");
 }
 urlSchemesDeclared();
+function displayNameDeclared(): void {
+	const rendered = (target: Target): Result<Vec<GeneratedFile>, string> => {
+		const graph = resolve({ name: "Mobile", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+		if (!graph.ok) return Result.err(graph.error);
+		return renderProjects(graph.value, "/source", "/msc", "tooling/generator");
+	};
+	const game = rendered({ ...Target.mobileApp("UnderRealm", "main.ms"), displayName: "Under Realm" });
+	if (!game.ok) {
+		check(false, "a target with a display name renders: " + game.error);
+		return;
+	}
+	const pbx = file(game.value, "Mobile.xcodeproj/project.pbxproj");
+	check(pbx.includes("INFOPLIST_KEY_CFBundleDisplayName = \"Under Realm\";"), "iOS shows the display name");
+	check(pbx.includes("PRODUCT_NAME = \"UnderRealm\";") && pbx.includes("PRODUCT_BUNDLE_IDENTIFIER = \"dev.ion.UnderRealm\";"), "the product and the identity keep the target name");
+	check(file(game.value, "app/src/main/res/values/strings.xml").includes("<string name=\"app_name\">Under Realm</string>"), "Android shows the display name");
+	const strings = (displayName: string): string => {
+		const phone = rendered({ ...app, displayName });
+		return phone.ok ? file(phone.value, "app/src/main/res/values/strings.xml") : phone.error;
+	};
+	check(strings("Don't \"Stop\" \\ & <Go>").includes(">Don\\'t \\\"Stop\\\" \\\\ &amp; &lt;Go&gt;</string>"), "an Android display name keeps its quotes and backslashes");
+	check(strings("@home").includes(">\\@home</string>"), "an Android display name is no resource reference");
+	for (const bad of [" Under", "Under\nRealm", "$(SRCROOT)", "${HOME}"]) {
+		const refused = rendered({ ...app, displayName: bad });
+		check(!refused.ok && refused.error == "invalid displayName of 'Mobile': '" + bad + "'", "the display name '" + bad + "' is refused");
+	}
+	const raw = rendered({ ...Target.iosApp("Tablet", "main.ms"), infoPlist: [plistString("CFBundleDisplayName", "x")] });
+	check(!raw.ok && raw.error == "target 'Tablet' sets Info.plist key 'CFBundleDisplayName', which Xcode takes from its build setting: use displayName", "a raw CFBundleDisplayName is refused");
+}
+displayNameDeclared();
 function permissionsDeclared(): void {
 	const declared = render([{ ...app, android: { ...app.android, permissions: ["android.permission.CAMERA", "android.permission.INTERNET", "com.example.permission.C2D_MESSAGE"] } }]);
 	if (!declared.ok) {
