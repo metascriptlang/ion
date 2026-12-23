@@ -1,11 +1,17 @@
 // Reads a controller through src/gamepad.ms with no window: two virtual ones made by SDL connect, move,
-// rumble and leave. Real controllers may be connected meanwhile; the checks look at the virtual ones.
+// rumble and leave. Real controllers may be connected meanwhile; the checks look at the virtual ones. In a
+// browser the page's own getGamepads() is replaced by two made-up ones.
 // Run: msc build -f examples/gamepadVirtual.ms && out/debug/gamepadVirtual
+//   or msc build -f examples/gamepadVirtual.ms --os=emcc --output=out/web/gamepadVirtual.js
 
 import { getGamepads, onGamepadConnected, onGamepadDisconnected, stick, Gamepad, StandardButton } from "../src/gamepad";
 import { exit } from "std/process";
 
-@compile("./gamepadVirtual.c");
+when (emcc) {
+	@compile("./gamepadVirtualWeb.c");
+} else {
+	@compile("./gamepadVirtual.c");
+}
 when (windows || linux) {
 	@passC("-DSDL_JOYSTICK_VIRTUAL=1");
 	@compile("../vendor/sdl/joystick/virtual/SDL_virtualjoystick.c");
