@@ -1,10 +1,15 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>gamepadVirtual</title>
-<!-- Host for the emcc build of gamepadVirtual.ms: serve this file beside gamepadVirtual.js. -->
+<!-- Host for the web builds of gamepadVirtual.ms: serve this file beside gamepadVirtual.js and
+     gamepadVirtualPage.js. -->
 <pre id="log"></pre>
 <script>
-const show = (line) => { document.getElementById("log").textContent += line + "\n"; console.log(line); };
-var Module = { print: show, printErr: show };
+const log = console.log;
+console.log = (...line) => { document.getElementById("log").textContent += line.join(" ") + "\n"; log(...line); };
+addEventListener("error", (e) => console.log("ERROR " + e.message));
+addEventListener("unhandledrejection", (e) => console.log("ERROR " + e.reason));
+var Module = { print: console.log, printErr: console.log };
 </script>
-<script src="gamepadVirtual.js"></script>
+<script src="gamepadVirtualPage.js"></script>
+<script type="module" src="gamepadVirtual.js"></script>

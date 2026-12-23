@@ -2,27 +2,38 @@
 // rumble and leave. Real controllers may be connected meanwhile; the checks look at the virtual ones. In a
 // browser the page's own getGamepads() is replaced by two made-up ones.
 // Run: msc build -f examples/gamepadVirtual.ms && out/debug/gamepadVirtual
-//   or msc build -f examples/gamepadVirtual.ms --os=emcc --output=out/web/gamepadVirtual.js
+//   or msc build -f examples/gamepadVirtual.ms --os=emcc (or --target=js) --output=out/web/gamepadVirtual.js
+//   and serve it with gamepadVirtual.html and gamepadVirtualPage.js
 
 import { getGamepads, onGamepadConnected, onGamepadDisconnected, stick, Gamepad, StandardButton } from "../src/gamepad";
-import { exit } from "std/process";
+when (!js) {
+	import { exit } from "std/process";
+}
 
-when (emcc) {
-	@compile("./gamepadVirtualWeb.c");
+when (js) {
+	extern function gvAttach(name: string, vendor: int32, product: int32): int32 from "ionProbe.attach(#, #, #)";
+	extern function gvDetach(id: int32): void from "ionProbe.detach(#)";
+	extern function gvAxis(id: int32, axis: int32, value: int32): void from "ionProbe.axis(#, #, #)";
+	extern function gvButton(id: int32, button: int32, down: int32): void from "ionProbe.button(#, #, #)";
+	extern function gvRumble(): number from "(ionProbe.rumble)";
 } else {
-	@compile("./gamepadVirtual.c");
-}
-when (windows || linux) {
-	@passC("-DSDL_JOYSTICK_VIRTUAL=1");
-	@compile("../vendor/sdl/joystick/virtual/SDL_virtualjoystick.c");
-}
-@include("./gamepadVirtual.h");
+	when (emcc) {
+		@compile("./gamepadVirtualWeb.c");
+	} else {
+		@compile("./gamepadVirtual.c");
+	}
+	when (windows || linux) {
+		@passC("-DSDL_JOYSTICK_VIRTUAL=1");
+		@compile("../vendor/sdl/joystick/virtual/SDL_virtualjoystick.c");
+	}
+	@include("./gamepadVirtual.h");
 
-extern function gvAttach(name: cstring, vendor: int32, product: int32): int32;
-extern function gvDetach(id: int32): void;
-extern function gvAxis(id: int32, axis: int32, value: int32): void;
-extern function gvButton(id: int32, button: int32, down: int32): void;
-extern function gvRumble(): number;
+	extern function gvAttach(name: cstring, vendor: int32, product: int32): int32;
+	extern function gvDetach(id: int32): void;
+	extern function gvAxis(id: int32, axis: int32, value: int32): void;
+	extern function gvButton(id: int32, button: int32, down: int32): void;
+	extern function gvRumble(): number;
+}
 
 let failures = 0;
 let connections = "";
@@ -53,7 +64,7 @@ console.log(`${real} real controllers`);
 const one = gvAttach("Ion probe A", 0x045e as int32, 0x0b13 as int32);
 const a = named("Ion probe A");
 check("a connected controller is found by the next poll", a !== null);
-if (a === null) exit(1);
+if (a === null) throw new Error("gamepadVirtual: no controller");
 const pad = a as Gamepad;
 check(`its id is Chromium's form (${connections})`, connections === "Ion probe A (STANDARD GAMEPAD Vendor: 045e Product: 0b13);");
 check(`4 axes and 17 buttons (${pad.axes.length}, ${pad.buttons.length})`, pad.axes.length === 4 && pad.buttons.length === 17);
@@ -104,4 +115,4 @@ const started = performance.now();
 for (let i = 0; i < 10000; i++) getGamepads();
 console.log(`${((performance.now() - started) / 10).toFixed(2)} us a poll with ${real} controllers`);
 console.log(failures === 0 ? "gamepadVirtual: all PASS" : `gamepadVirtual: ${failures} FAIL`);
-exit(failures === 0 ? 0 : 1);
+when (!js) { exit(failures === 0 ? 0 : 1); }
