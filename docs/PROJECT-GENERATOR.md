@@ -305,6 +305,27 @@ mount, and `INFOPLIST_KEY_UIStatusBarStyle` / `INFOPLIST_KEY_UIStatusBarHidden`
 repeat it for the launch screen only. View-controller-based appearance stays on,
 so a mounted `<StatusBar>` still changes it at run time.
 
+`Target.icon` (`"icon/app.png"`, iOS and Android only) is the app's icon: one
+1024x1024 PNG with no alpha channel, relative to the manifest. Ion resizes
+nothing, because the platforms make every size, as Tuist leaves it to Xcode. On
+iOS the image goes into `<target>-Assets.xcassets` as the one universal entry of
+`AppIcon`. On Android 8 and later it is the adaptive icon's foreground, inset to
+the 72 of 108dp that every launcher shows, and below that it is the plain
+`ic_launcher`. `android.adaptiveIcon` replaces the layers, as Expo's does:
+
+```ms
+icon: "icon/app.png",
+android: { ...app.android, adaptiveIcon: { foreground: "", background: "#0C0705", monochrome: "icon/mono.png" } },
+```
+
+An empty `foreground` is the inset icon and an empty `monochrome` is none; a given
+one is a square PNG covering the whole 108dp. `background` defaults to `#FFFFFF`.
+`generate` refuses, naming the field and the file, an icon that is missing, is not
+a PNG, has another size or has alpha (Xcode compiles such an icon without a word
+and the App Store refuses it), a layer that is not square, a colour that is not
+`#RGB`, `#ARGB`, `#RRGGBB` or `#AARRGGBB`, and `adaptiveIcon` without `icon`.
+macOS and Windows icons are not written yet.
+
 `Target.orientation` (`Orientation.Landscape`, iOS and Android only) narrows the
 orientations a phone or tablet app turns to, as Godot's
 `window/handheld/orientation`. `Any`, the default, writes all four on iOS and no
