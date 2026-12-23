@@ -12,6 +12,7 @@
 #include "../../common/windowFrame.h"
 
 #include <math.h>
+#include <objc/runtime.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,18 @@
 - (BOOL)canBecomeKeyWindow  { return YES; }
 - (BOOL)canBecomeMainWindow { return YES; }
 @end
+
+// WebKit gives the menu a key the page left only after a command reaches the responder it appends to the
+// chain (WebViewImpl.mm WKResponderChainSink); SDL's window listener, the last one before it, drops them all.
+static void passCommandsOn(NSWindow *window) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        IMP pass = imp_implementationWithBlock(^(NSResponder *listener, SEL command) {
+            [listener.nextResponder doCommandBySelector:command];
+        });
+        class_replaceMethod([window.nextResponder class], @selector(doCommandBySelector:), pass, "v@::");
+    });
+}
 
 static const char kMainLabel[] = "main";
 static int s_hadWindow;
@@ -142,6 +155,7 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     st->nsWindow.acceptsMouseMovedEvents = YES;
     st->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
     applyTitleBar(st);
+    passCommandsOn(st->nsWindow);
     st->host = ionContentHostCreate(winId, st->nsWindow);
 
     IonWindowSlot *slot = ion_registry_get(winId);
