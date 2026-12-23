@@ -51,6 +51,20 @@ int tbHit(int window, int x, int y) {
     return (int)SendMessageW(h, WM_NCHITTEST, 0, MAKELPARAM(p.x, p.y));
 }
 
+int tbClientIsMonitor(int window) {
+    HWND h = ionWinHwnd(window);
+    RECT c = client(h);
+    MONITORINFO mi = monitorOf(h);
+    return EqualRect(&c, &mi.rcMonitor) ? 1 : 0;
+}
+
+int tbCoversTaskbar(int window) {
+    HWND h = ionWinHwnd(window);
+    RECT m = monitorOf(h).rcMonitor;
+    POINT p = { (m.left + m.right) / 2, m.bottom - 4 };
+    return GetAncestor(WindowFromPoint(p), GA_ROOT) == h ? 1 : 0;
+}
+
 int tbClientIsWorkArea(int window) {
     HWND h = ionWinHwnd(window);
     RECT c = client(h);

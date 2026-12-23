@@ -10,6 +10,9 @@ int tbY(int window);
 int tbDpi(int window);
 // WM_NCHITTEST at a logical point of the client area.
 int tbHit(int window, int x, int y);
+int tbClientIsMonitor(int window);
+// Whether the window lies over the middle of its monitor's bottom edge, where the taskbar is.
+int tbCoversTaskbar(int window);
 int tbClientIsWorkArea(int window);
 int tbWorkWidth(int window);
 // Real input: the pointer to a logical point of the client area, then button 0 none, 1 press, 2 release.
