@@ -7,13 +7,17 @@ import subprocess
 import sys
 import time
 
+from png import png
+
 repo = Path(__file__).resolve().parents[3]
 results = Path(sys.argv[1]) / "android with spaces"
 results.mkdir()
 source = results / "source with spaces"
 shutil.copytree(repo / "examples/generatorAndroid", source)
 manifest = source / "project.ms"
-manifest.write_text(manifest.read_text().replace("../../tooling/generator/", str(repo / "tooling/generator") + "/"))
+manifest.write_text(manifest.read_text().replace("../../tooling/generator/", str(repo / "tooling/generator") + "/")
+                    .replace('"bundle"],', '"bundle"], icon: "app.png",'))
+(source / "app.png").write_bytes(png(1024, 1024))
 entry = source / "main.ms"
 entry.write_text(entry.read_text().replace('"../../src/', '"' + str(repo / "src") + '/'))
 sdk = Path(os.environ.get("ANDROID_HOME") or Path.home() / "Library/Android/sdk")
@@ -111,6 +115,10 @@ gradle("debug-unchanged", "assembleDebug")
 assert library_list.stat().st_mtime_ns == checked, "an unchanged build ran msc check again"
 assert library("Debug").stat().st_mtime_ns == built, "an unchanged build linked the library again"
 assert inspect("Debug"), "Debug library lost its symbols"
+packaged = run("icon-resources", [build_tools / "aapt2", "dump", "resources", debug_apk])
+assert "() @mipmap/app_icon\n" in packaged, "Android below 8 has no plain icon"
+assert "(anydpi-v26) (file) res/mipmap-anydpi-v26/ic_launcher.xml" in packaged, "Android 8 has no adaptive icon"
+assert "icon='res/mipmap-anydpi-v26/ic_launcher.xml'" in run("badging", [build_tools / "aapt2", "dump", "badging", debug_apk])
 run("zipalign-debug", [build_tools / "zipalign", "-c", "-P", "16", "-v", "4", debug_apk])
 assert (project / "app/build/metascript/debug").is_dir()
 

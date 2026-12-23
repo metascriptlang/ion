@@ -7,13 +7,17 @@ import subprocess
 import sys
 import time
 
+from png import png
+
 repo = Path(__file__).resolve().parents[3]
 results = Path(sys.argv[1]) / "ios with spaces"
 results.mkdir()
 source = results / "source with spaces"
 shutil.copytree(repo / "examples/generatorIos", source)
 manifest = source / "project.ms"
-manifest.write_text(manifest.read_text().replace("../../tooling/generator/", str(repo / "tooling/generator") + "/"))
+manifest.write_text(manifest.read_text().replace("../../tooling/generator/", str(repo / "tooling/generator") + "/")
+                    .replace('"bundle"],', '"bundle"], icon: "app.png",'))
+(source / "app.png").write_bytes(png(1024, 1024))
 entry = source / "main.ms"
 entry.write_text(entry.read_text().replace('"../../src/window"', '"' + str(repo / "src/window") + '"'))
 sequence = 0
@@ -77,6 +81,9 @@ def metadata(configuration, sdk, platform):
     assert info["MinimumOSVersion"] == "15.0"
     assert info["UIDeviceFamily"] == [1, 2]
     assert "UILaunchScreen" in info
+    assert info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"] == "AppIcon"
+    assert info["CFBundleIcons~ipad"]["CFBundlePrimaryIcon"]["CFBundleIconName"] == "AppIcon"
+    assert (app / "Assets.car").is_file() and (app / "AppIcon60x60@2x.png").is_file()
     orientations = [
         "UIInterfaceOrientationPortrait",
         "UIInterfaceOrientationPortraitUpsideDown",
@@ -107,7 +114,7 @@ shutil.copytree(source, team_source)
 team_manifest = team_source / "project.ms"
 team = os.environ.get("ION_IOS_TEAM", "TEAMID0000")
 team_manifest.write_text(team_manifest.read_text().replace(
-    'assets: ["assets/marker.txt", "bundle"],', f'assets: ["assets/marker.txt", "bundle"], developmentTeam: "{team}",'))
+    '"bundle"],', f'"bundle"], developmentTeam: "{team}",'))
 run("generate-team", [*generator, team_manifest, results / "team"])
 team_pbx = (results / "team/IonIos.xcodeproj/project.pbxproj").read_text()
 assert f'CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "{team}";' in team_pbx

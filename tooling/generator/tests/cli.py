@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 
+from png import chunk, png
+
 repo = Path(__file__).resolve().parents[3]
 results = Path(sys.argv[1]).resolve()
 results.mkdir(parents=True, exist_ok=True)
@@ -63,6 +65,54 @@ missing_swift = results / "missing swift"
 generate("missing-swift", "tooling/generator/tests/missingSwift.ms", missing_swift, 1)
 assert "Swift source of MissingSwift does not exist: native/missing.swift" in (results / "missing-swift.log").read_text()
 assert not missing_swift.exists(), "a missing Swift source created output"
+icon_source = results / "icon source"
+icon_source.mkdir()
+(icon_source / "main.ms").write_text("export {};\n")
+icon_images = {"app.png": png(1024, 1024), "small.png": png(512, 512), "alpha.png": png(1024, 1024, 6),
+               "keyed.png": png(1024, 1024, extra=chunk(b"tRNS", b"\0" * 6)), "wide.png": png(432, 216), "text.png": b"not an image" * 9,
+               "mono.png": png(108, 108, 6)}
+for image, content in icon_images.items():
+    (icon_source / image).write_bytes(content)
+
+
+def icon_manifest(icon, foreground="", monochrome=""):
+    path = icon_source / "project.ms"
+    path.write_text(f"""import {{ Project, Target }} from "{(repo / 'tooling/generator/description').as_posix()}";
+import {{ bundlePrefix }} from "{(repo / 'tooling/generator/plugins').as_posix()}";
+const app = Target.mobileApp("Icon", "main.ms");
+export const project: Project = {{ name: "Icon", plugins: [bundlePrefix("dev.ion")], targets: [{{
+	...app, icon: "{icon}", android: {{ ...app.android, adaptiveIcon: {{ foreground: "{foreground}", background: "#0C0705", monochrome: "{monochrome}" }} }},
+}}] }};
+""")
+    return path
+
+
+for name, arguments, message in (
+        ("icon-missing", ("gone.png",), "icon of 'Icon' does not exist: gone.png"),
+        ("icon-small", ("small.png",), "icon of 'Icon' must be 1024x1024, got 512x512: small.png"),
+        ("icon-alpha", ("alpha.png",), "icon of 'Icon' must have no alpha channel, which the App Store refuses: alpha.png"),
+        ("icon-keyed", ("keyed.png",), "icon of 'Icon' must have no alpha channel, which the App Store refuses: keyed.png"),
+        ("icon-text", ("text.png",), "icon of 'Icon' is not a PNG: text.png"),
+        ("icon-wide-layer", ("app.png", "", "wide.png"), "android.adaptiveIcon.monochrome of 'Icon' must be square, got 432x216: wide.png")):
+    refused_output = results / name
+    generate(name, icon_manifest(*arguments), refused_output, 1)
+    assert message in (results / (name + ".log")).read_text(), (results / (name + ".log")).read_text()
+    assert not refused_output.exists(), "a refused icon created output"
+with_icon = results / "with icon"
+generate("icon", icon_manifest("app.png", "", "mono.png"), with_icon, 0)
+ios_image = with_icon / "Icon-Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+android_images = with_icon / "app/src/main/res/mipmap-nodpi"
+assert ios_image.read_bytes() == icon_images["app.png"] == (android_images / "app_icon.png").read_bytes()
+assert (android_images / "ic_launcher_monochrome.png").read_bytes() == icon_images["mono.png"]
+copied = ios_image.stat().st_mtime_ns
+generate("icon-again", icon_manifest("app.png"), with_icon, 0)
+assert ios_image.stat().st_mtime_ns == copied, "regeneration copied an unchanged icon"
+assert not (android_images / "ic_launcher_monochrome.png").exists(), "a dropped layer stayed"
+replaced = png(1024, 1024, extra=chunk(b"abCd", b""))
+(icon_source / "app.png").write_bytes(replaced)
+generate("icon-replaced", icon_manifest("app.png"), with_icon, 0)
+assert ios_image.read_bytes() == replaced == (android_images / "app_icon.png").read_bytes(), "a replaced icon stayed old"
+
 android = results / "android nested" / "output with spaces"
 generate("android", repo / "examples/generatorAndroid/project.ms", android, 0)
 default = repo / "examples/generator/out/xcode"
@@ -72,5 +122,5 @@ assert tree(default) == original, "default manifest and output differ from the e
 shutil.rmtree(default)
 assert evaluators() == leftover, "an evaluator directory was left behind"
 print("PASS: generator fresh-process determinism, relative and absolute native paths, "
-      "foreign directory preserved, regeneration in place, invalid-manifest isolation, missing Swift source refused, nested Android output with spaces, default manifest and output, no evaluator left behind (8 invocations)")
+      "foreign directory preserved, regeneration in place, invalid-manifest isolation, missing Swift source refused, nested Android output with spaces, default manifest and output, no evaluator left behind, app icon copied, kept, replaced, dropped and refused by name (17 invocations)")
 print(f"generator logs={results}")
