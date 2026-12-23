@@ -60,13 +60,13 @@ int ionGamepadInstance(int slot) {
     return s_pads[slot] != NULL ? (int)SDL_GetGamepadID(s_pads[slot]) : 0;
 }
 
-msString ionGamepadName(int slot) {
+msString ionGamepadId(int slot) {
     const char *name = SDL_GetGamepadName(s_pads[slot]);
-    return msStringFromCStr(name != NULL ? name : "");
+    char id[256];
+    SDL_snprintf(id, sizeof id, "%s (STANDARD GAMEPAD Vendor: %04x Product: %04x)", name != NULL ? name : "",
+                 SDL_GetGamepadVendor(s_pads[slot]), SDL_GetGamepadProduct(s_pads[slot]));
+    return msStringFromCStr(id);
 }
-
-int ionGamepadVendor(int slot) { return SDL_GetGamepadVendor(s_pads[slot]); }
-int ionGamepadProduct(int slot) { return SDL_GetGamepadProduct(s_pads[slot]); }
 
 static double axisValue(int slot, int axis) {
     double v = SDL_GetGamepadAxis(s_pads[slot], (SDL_GamepadAxis)axis) / 32767.0;

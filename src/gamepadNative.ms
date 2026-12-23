@@ -1,8 +1,13 @@
-// The C side of gamepad.ms: SDL's gamepad part, compiled from vendor/sdl on Windows and Linux. The file
-// lists are Godot's drivers/sdl/SCsub; an app without gamepads compiles none of them.
+// The C side of gamepad.ms: the page's own gamepads in a browser, else SDL's gamepad part, compiled from
+// vendor/sdl on Windows and Linux. The file lists are Godot's drivers/sdl/SCsub; an app without gamepads
+// compiles none of them.
 import { exec } from "std/process";
 
-@compile("./platform/common/gamepad.c");
+when (emcc) {
+	@compile("./platform/web/gamepad.c");
+} else {
+	@compile("./platform/common/gamepad.c");
+}
 
 when (macos) {
 	const sdl3Cflags = @comptime {
@@ -192,6 +197,6 @@ when (windows) {
 }
 
 export {
-	ionGamepadStart, ionGamepadError, ionGamepadUpdate, ionGamepadInstance, ionGamepadName, ionGamepadVendor,
-	ionGamepadProduct, ionGamepadAxis, ionGamepadButton, ionGamepadRumble,
+	ionGamepadStart, ionGamepadError, ionGamepadUpdate, ionGamepadInstance, ionGamepadId,
+	ionGamepadAxis, ionGamepadButton, ionGamepadRumble,
 } from "./platform/bridge.h";

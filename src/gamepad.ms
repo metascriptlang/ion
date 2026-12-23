@@ -7,11 +7,12 @@
 //     if (pad.buttons[StandardButton.South].pressed) jump();
 //   }
 //
-// It needs no window: a Void app imports this file alone.
+// It needs no window: a Void app imports this file alone. A controller whose buttons neither SDL nor the
+// browser can place in the standard mapping is not listed.
 
 import {
-	ionGamepadStart, ionGamepadError, ionGamepadUpdate, ionGamepadInstance, ionGamepadName, ionGamepadVendor,
-	ionGamepadProduct, ionGamepadAxis, ionGamepadButton, ionGamepadRumble,
+	ionGamepadStart, ionGamepadError, ionGamepadUpdate, ionGamepadInstance, ionGamepadId,
+	ionGamepadAxis, ionGamepadButton, ionGamepadRumble,
 } from "./gamepadNative";
 
 const SLOTS = 16;
@@ -94,10 +95,6 @@ function unit(v: number): number {
 	return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function hex4(v: int32): string {
-	return (v as number).toString(16).padStart(4, "0");
-}
-
 function start(): void {
 	if (_started) return;
 	if (ionGamepadStart() < 0) throw new Error("getGamepads: " + ionGamepadError());
@@ -114,7 +111,7 @@ function connected(slot: int32, instance: int32): Gamepad {
 	for (let i = 0; i < AXES; i++) axes.push(0);
 	for (let i = 0; i < BUTTONS; i++) buttons.push({ pressed: false, touched: false, value: 0 });
 	return {
-		id: `${ionGamepadName(slot)} (STANDARD GAMEPAD Vendor: ${hex4(ionGamepadVendor(slot))} Product: ${hex4(ionGamepadProduct(slot))})`,
+		id: ionGamepadId(slot),
 		index: slot,
 		connected: true,
 		mapping: "standard",
