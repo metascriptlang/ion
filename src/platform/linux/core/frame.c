@@ -2,12 +2,14 @@
 #include "../../common/frameClock.h"
 #include "../../common/windowRegistry.h"
 
+extern double msTimeMonotonic(void);
+
 static IonLinuxWindowState *s_driver;
 static guint s_tickId;
 
 static gboolean onTick(GtkWidget *widget, GdkFrameClock *clock, gpointer data) {
     (void)widget; (void)data;
-    ion_frame_emit((double)gdk_frame_clock_get_frame_time(clock) / 1000.0);
+    ion_frame_emit(msTimeMonotonic() + (double)(gdk_frame_clock_get_frame_time(clock) - g_get_monotonic_time()) / 1000.0);
     return G_SOURCE_CONTINUE;
 }
 
