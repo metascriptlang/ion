@@ -19,7 +19,9 @@ when (linux) {
 
 import {
 	ionMenuBegin, ionMenuAddSubmenu, ionMenuAddItem, ionMenuAddRole, ionMenuAddSeparator, ionMenuCommit,
+	ionWindowSetEditCommands,
 } from "./platform/bridge.h";
+import { Window } from "./windowManager";
 
 // Mirror ION_MENU_ROLE_* in bridge.h.
 export enum MenuRole {
@@ -106,4 +108,15 @@ export function setAppMenu(menus: Submenu[]): Result<void, string> {
 	}
 	ionMenuCommit();
 	return Result.ok(null);
+}
+
+// Names the Edit items (MenuRole.Undo to SelectAll) this window's content can perform now, such as
+// Copy while text is selected; call it again when that changes. While the content has the keyboard the
+// others are greyed, all of them until the first call, and a click on a named one goes to
+// onEditCommand. A chord such as Cmd+C reaches onKey either way. Nothing happens on Windows and
+// Linux, which have no native menu bar.
+export function setEditCommands(win: Window, commands: MenuRole[]): void {
+	let roles: int32 = 0 as int32;
+	for (const command of commands) roles |= (1 as int32) << (command as int32);
+	ionWindowSetEditCommands(win.id, roles);
 }

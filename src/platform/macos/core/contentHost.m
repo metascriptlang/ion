@@ -270,11 +270,12 @@ static void installPointerMonitor(void) {
     }];
 }
 
-@interface IonContentHost : NSView <NSTextInputClient>
+@interface IonContentHost : NSView <NSTextInputClient, NSMenuItemValidation>
 @property (nonatomic) IonWindowId win;
 @property (nonatomic) int cursorKind;
 @property (nonatomic, strong) NSCursor *imageCursor;
 @property (nonatomic) int optionAsAlt;
+@property (nonatomic) int editCommands;
 @property (nonatomic) NSRect imeRectPx;
 @property (nonatomic, copy) NSString *marked;
 @property (nonatomic) NSMutableArray<NSString *> *commits;
@@ -440,6 +441,56 @@ static void installPointerMonitor(void) {
 
 - (void)doCommandBySelector:(SEL)selector {}
 
+static int editRole(SEL action) {
+    if (action == @selector(undo:))      return ION_MENU_ROLE_UNDO;
+    if (action == @selector(redo:))      return ION_MENU_ROLE_REDO;
+    if (action == @selector(cut:))       return ION_MENU_ROLE_CUT;
+    if (action == @selector(copy:))      return ION_MENU_ROLE_COPY;
+    if (action == @selector(paste:))     return ION_MENU_ROLE_PASTE;
+    if (action == @selector(selectAll:)) return ION_MENU_ROLE_SELECT_ALL;
+    return -1;
+}
+
+static BOOL isEditChord(NSEvent *e) {
+    NSEventModifierFlags held = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift
+                                                   | NSEventModifierFlagOption | NSEventModifierFlagControl);
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray)
+        for (NSMenuItem *item in top.submenu.itemArray)
+            if (item.keyEquivalentModifierMask == held
+                && [item.keyEquivalent caseInsensitiveCompare:e.characters] == NSOrderedSame)
+                return editRole(item.action) >= 0;
+    return NO;
+}
+
+// AppKit asks the view before the menu. Left to the menu, the chord of an enabled item comes as a click
+// and holds the main thread about 350 ms (m1m, 2026-12-23).
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (self.window.firstResponder != self || !isEditChord(event)) return [super performKeyEquivalent:event];
+    [self keyDown:event];
+    return YES;
+}
+
+- (void)pushEdit:(int)role {
+    IonInputRecord r;
+    memset(&r, 0, sizeof r);
+    r.type = ION_INPUT_EDIT;
+    r.window = self.win;
+    r.key = role;
+    pushRecord(&r);
+}
+
+- (void)undo:(id)sender      { [self pushEdit:ION_MENU_ROLE_UNDO]; }
+- (void)redo:(id)sender      { [self pushEdit:ION_MENU_ROLE_REDO]; }
+- (void)cut:(id)sender       { [self pushEdit:ION_MENU_ROLE_CUT]; }
+- (void)copy:(id)sender      { [self pushEdit:ION_MENU_ROLE_COPY]; }
+- (void)paste:(id)sender     { [self pushEdit:ION_MENU_ROLE_PASTE]; }
+- (void)selectAll:(id)sender { [self pushEdit:ION_MENU_ROLE_SELECT_ALL]; }
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    int role = editRole(item.action);
+    return role < 0 || (self.editCommands & (1 << role)) != 0;
+}
+
 - (void)insertText:(id)string replacementRange:(NSRange)range {
     // Text Services passes a mutable string it reuses once the key is handled.
     NSString *s = [([string isKindOfClass:[NSAttributedString class]]
@@ -524,4 +575,8 @@ void ionContentHostSetImeRect(NSView *host, int x, int y, int w, int h) {
 
 void ionContentHostSetOptionAsAlt(NSView *host, int sides) {
     ((IonContentHost *)host).optionAsAlt = sides;
+}
+
+void ionContentHostSetEditCommands(NSView *host, int roles) {
+    ((IonContentHost *)host).editCommands = roles;
 }

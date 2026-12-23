@@ -27,6 +27,7 @@ extern "C" {
 #define ION_INPUT_FRAME   9
 #define ION_INPUT_LEAVE   10
 #define ION_INPUT_DROP    11
+#define ION_INPUT_EDIT    12
 
 typedef struct {
     int         type;

@@ -11,3 +11,4 @@ int ionMenuAddItem(const char *itemId, const char *title, const char *key, int m
 int ionMenuAddRole(int role) { (void)role; return ION_MENU_UNSUPPORTED; }
 int ionMenuAddSeparator(void) { return ION_MENU_UNSUPPORTED; }
 int ionMenuCommit(void) { return ION_MENU_UNSUPPORTED; }
+void ionWindowSetEditCommands(IonWindowId id, int roles) { (void)id; (void)roles; }

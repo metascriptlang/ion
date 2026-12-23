@@ -400,6 +400,7 @@ int         ionWindowEventType(void);
 //   8 resize  p1,p2 = client width,height in device pixels; x = scale (DPI/96)
 //   9 frame   x = tick time in ms, monotonic
 //  10 leave   the pointer left the client area
+//  12 edit    key = ION_MENU_ROLE_*: an Edit item of the menu bar was clicked
 // The W3C WheelEvent.deltaMode values.
 #define ION_WHEEL_PIXEL 0
 #define ION_WHEEL_LINE  1
@@ -595,6 +596,10 @@ int ionMenuAddItem(const char *itemId, const char *title, const char *key, int m
 int ionMenuAddRole(int role);
 int ionMenuAddSeparator(void);
 int ionMenuCommit(void);
+// Which Edit items the window's content can perform now, a mask of 1 << ION_MENU_ROLE_UNDO to
+// SELECT_ALL; the rest are greyed while the content has the keyboard. Their keys reach the content
+// as key records either way.
+void ionWindowSetEditCommands(IonWindowId id, int roles);
 
 // Post an OS notification. `id` identifies it for the click callback.
 // First call requests permission; subsequent calls reuse the granted state.

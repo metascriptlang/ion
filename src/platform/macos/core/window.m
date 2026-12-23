@@ -289,6 +289,11 @@ void ionWindowSetImageCursor(IonWindowId winId, int cursor) {
     if (st && st->host && cursor >= 0 && cursor < s_imageCursorCount) ionContentHostSetImageCursor(st->host, s_imageCursors[cursor]);
 }
 
+void ionWindowSetEditCommands(IonWindowId winId, int roles) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (st && st->host) ionContentHostSetEditCommands(st->host, roles);
+}
+
 void ionWindowSetOptionAsAlt(IonWindowId winId, int sides) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (st && st->host) ionContentHostSetOptionAsAlt(st->host, sides);

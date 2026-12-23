@@ -15,9 +15,10 @@ export {
 	Webview, PointerMove, PointerDown, PointerUp, PointerWheel, PointerHWheel, PointerLeave,
 } from "./webview";
 export {
-	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop, keyName, keyMods,
+	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop, onEditCommand, keyName, keyMods,
 	PointerEvent, DropEvent, PointerKind, DeltaMode, ScrollPhase, KeyEvent, KeyAction, KeyMod,
 	PointerHandler, KeyHandler, TextHandler, PreeditHandler, FocusHandler, ResizeHandler, FrameHandler, DropHandler,
+	EditCommandHandler,
 } from "./input";
 export { onWake, WakeHandler } from "./wake";
 export { onExitRequested, preventExit, quit, ExitRequestedHandler } from "./exit";
@@ -49,7 +50,7 @@ export { setContentProtected } from "./security";
 export { setSecret, getSecret, deleteSecret } from "./keychain";
 export { registerStaticProtocol, registerAssetScope } from "./protocol";
 export { installTray, installTrayImage, uninstallTray } from "./tray";
-export { setAppMenu, MenuItem, MenuItemKind, MenuRole, Submenu } from "./menu";
+export { setAppMenu, setEditCommands, MenuItem, MenuItemKind, MenuRole, Submenu } from "./menu";
 export { findSystemFonts, registerFont, FontRequest, Presentation, SystemFont } from "./font";
 export { appIdentifier, appDataDir } from "./paths";
 export { notify } from "./notify";

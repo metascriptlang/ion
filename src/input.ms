@@ -20,6 +20,7 @@ import {
 	ionInputPath,
 	ionKeyName,
 } from "./platform/bridge.h";
+import { MenuRole } from "./menu";
 
 export const InputButton: int32 = 1 as int32;
 export const InputMotion: int32 = 2 as int32;
@@ -32,6 +33,7 @@ export const InputResize: int32 = 8 as int32;
 export const InputFrame: int32 = 9 as int32;
 export const InputLeave: int32 = 10 as int32;
 export const InputDrop: int32 = 11 as int32;
+export const InputEdit: int32 = 12 as int32;
 
 export enum PointerKind {
 	Button,
@@ -128,6 +130,7 @@ export type PreeditHandler = (window: int32, text: string, cursor: int32) => voi
 export type FocusHandler = (window: int32, focused: boolean) => void;
 export type ResizeHandler = (window: int32, width: int32, height: int32, scale: float64) => void;
 export type FrameHandler = (window: int32, timeMs: float64) => void;
+export type EditCommandHandler = (window: int32, command: MenuRole) => void;
 
 // Each dispatch runs the handlers registered when it starts, as DOM dispatch clones its
 // listener list: one registered from inside a handler runs from the next event.
@@ -139,6 +142,7 @@ const _focusHandlers: FocusHandler[] = [];
 const _resizeHandlers: ResizeHandler[] = [];
 const _frameHandlers: FrameHandler[] = [];
 const _dropHandlers: DropHandler[] = [];
+const _editHandlers: EditCommandHandler[] = [];
 
 export function onPointer(fn: PointerHandler): void { _pointerHandlers.push(fn); }
 export function onKey(fn: KeyHandler): void { _keyHandlers.push(fn); }
@@ -150,6 +154,9 @@ export function onFocus(fn: FocusHandler): void { _focusHandlers.push(fn); }
 export function onResize(fn: ResizeHandler): void { _resizeHandlers.push(fn); }
 export function onFrame(fn: FrameHandler): void { _frameHandlers.push(fn); }
 export function onDrop(fn: DropHandler): void { _dropHandlers.push(fn); }
+// A click on an Edit item that setEditCommands (menu.ms) enabled, while the content has the keyboard.
+// The item's key comes to onKey instead.
+export function onEditCommand(fn: EditCommandHandler): void { _editHandlers.push(fn); }
 
 export function keyName(key: int32): string {
 	return ionKeyName(key);
@@ -248,6 +255,12 @@ function dispatchDrop(window: int32): void {
 	for (let i = 0; i < n; i++) _dropHandlers[i](e);
 }
 
+function dispatchEdit(window: int32): void {
+	const command = ionInputKey() as MenuRole;
+	const n = _editHandlers.length;
+	for (let i = 0; i < n; i++) _editHandlers[i](window, command);
+}
+
 export function dispatchInput(type: int32): void {
 	const window = ionInputWindow() as int32;
 	match (type) {
@@ -262,6 +275,7 @@ export function dispatchInput(type: int32): void {
 		9 => dispatchFrame(window),
 		10 => dispatchPointer(window, PointerKind.Leave),
 		11 => dispatchDrop(window),
+		12 => dispatchEdit(window),
 		_ => {},
 	};
 }
