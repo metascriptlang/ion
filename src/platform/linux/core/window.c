@@ -156,6 +156,10 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     gtk_window_set_default_size(GTK_WINDOW(win), st->wantW, st->wantH);
     gtk_window_set_resizable(GTK_WINDOW(win), (flags & ION_WIN_RESIZABLE) != 0);
     gtk_window_set_decorated(GTK_WINDOW(win), (flags & ION_WIN_DECORATIONS) != 0);
+    // tao window.rs gives a window an empty titlebar so that the client draws the frame: GTK then keeps
+    // the shadow and the resize edges, and the server draws no titlebar. Only before the window is shown.
+    st->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
+    if (st->titleBarOverlay) gtk_window_set_titlebar(GTK_WINDOW(win), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));
     if (flags & ION_WIN_ALWAYS_ON_TOP) st->wantAbove = 1;
     if (flags & ION_WIN_CENTERED) {
         fprintf(stderr, "[ion] createWindow: Centered ignored, GTK4 cannot place a window; the compositor does\n");
@@ -361,6 +365,20 @@ void ionMaximizeWindow(IonWindowId id) {
     if (st) gtk_window_maximize(GTK_WINDOW(st->window));
 }
 
+void ionUnmaximizeWindow(IonWindowId id) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (st) gtk_window_unmaximize(GTK_WINDOW(st->window));
+}
+
+int ionWindowIsMaximized(IonWindowId id) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    return st && gtk_window_is_maximized(GTK_WINDOW(st->window)) ? 1 : 0;
+}
+
+void ionWindowSetMaximizeButton(IonWindowId id, int x, int y, int width, int height) {
+    (void)id; (void)x; (void)y; (void)width; (void)height;
+}
+
 void ionSetWindowTitle(IonWindowId id, const char *title) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (st) gtk_window_set_title(GTK_WINDOW(st->window), title ? title : "");
@@ -413,8 +431,16 @@ void ionWindowSetAutomation(IonWindowId id, IonAutomationGetObject getObject, Io
 }
 
 int ionWindowTitleBarHeight(IonWindowId id) {
-    (void)id;
-    return 0;
+    static int height;
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (!st || !st->titleBarOverlay || !gtk_window_get_decorated(GTK_WINDOW(st->window)) ||
+        gtk_window_is_fullscreen(GTK_WINDOW(st->window))) return 0;
+    if (height == 0) {
+        GtkWidget *bar = g_object_ref_sink(gtk_header_bar_new());
+        gtk_widget_measure(bar, GTK_ORIENTATION_VERTICAL, -1, NULL, &height, NULL, NULL);
+        g_object_unref(bar);
+    }
+    return height;
 }
 
 int ionWindowTitleBarLeading(IonWindowId id) {
@@ -436,8 +462,25 @@ void ionWindowStartDrag(IonWindowId id) {
     gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), pointer, 1, x, y, GDK_CURRENT_TIME);
 }
 
+// GtkWindowHandle's double click (gtkwindowhandle.c perform_titlebar_action): the window server's own
+// action where it has one, else the setting. "menu" needs the click's event, which Ion does not keep.
 void ionWindowTitleBarDoubleClick(IonWindowId id) {
-    (void)id;
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    GdkSurface *surface = st ? surfaceOf(st) : NULL;
+    if (surface == NULL || gdk_toplevel_titlebar_gesture(GDK_TOPLEVEL(surface), GDK_TITLEBAR_GESTURE_DOUBLE_CLICK)) return;
+    GtkWindow *win = GTK_WINDOW(st->window);
+    char *action = NULL;
+    g_object_get(gtk_widget_get_settings(st->window), "gtk-titlebar-double-click", &action, NULL);
+    if (action == NULL) return;
+    if (g_str_has_prefix(action, "toggle-maximize")) {
+        if (gtk_window_is_maximized(win)) gtk_window_unmaximize(win);
+        else if (gtk_window_get_resizable(win)) gtk_window_maximize(win);
+    } else if (g_str_equal(action, "minimize")) {
+        gtk_window_minimize(win);
+    } else if (g_str_equal(action, "lower")) {
+        gdk_toplevel_lower(GDK_TOPLEVEL(surface));
+    }
+    g_free(action);
 }
 
 void ionSetWindowDecorations(IonWindowId id, int on) {

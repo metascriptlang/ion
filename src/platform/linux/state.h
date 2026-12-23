@@ -27,6 +27,7 @@ typedef struct {
     GdkEvent     *imAwaited[16];   // events the IM filtered asynchronously and may re-deliver
     int           imAwaitedNext;
     int           iconified;
+    int           titleBarOverlay;
     int           wantAbove;       // ionSetWindowAlwaysOnTop, applied once the surface is mapped
     int           contentFocused;  // last focus record pushed
     int           clientW, clientH;

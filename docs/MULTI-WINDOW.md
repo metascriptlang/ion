@@ -177,6 +177,8 @@ void ionHideWindow(IonWindowId id);
 void ionFocusWindow(IonWindowId id);
 void ionMinimizeWindow(IonWindowId id);
 void ionMaximizeWindow(IonWindowId id);
+void ionUnmaximizeWindow(IonWindowId id);
+int  ionWindowIsMaximized(IonWindowId id);
 void ionSetWindowAlwaysOnTop(IonWindowId id, int on);
 void ionSetWindowDecorations(IonWindowId id, int on);
 void ionSetWindowContentProtected(IonWindowId id, int on);

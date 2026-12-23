@@ -30,7 +30,7 @@ typedef struct IonWinWindow {
     int         minimized;
     int         cloaked;
     int         focused;
-    int         tracking;
+    DWORD       tracking;      // the TrackMouseEvent flags in force, 0 for none
     int         lastX, lastY;
     int         cursor;
     HCURSOR     imageCursor;   // NULL: the shape in `cursor`
@@ -39,6 +39,9 @@ typedef struct IonWinWindow {
     int         cellW, cellH, baseW, baseH;
     int         background;
     int         showMaximized;
+    int         titleBarOverlay;
+    int         dragging;      // ionWindowStartDrag posted a caption press the window has not run yet
+    RECT        maxButton;     // the app's maximize button, logical pixels of the client area
 } IonWinWindow;
 
 HWND          ionGetMainHwnd(void);

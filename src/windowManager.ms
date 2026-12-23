@@ -10,7 +10,7 @@
 import {
     ionInit, ionRequestSingleInstance, ionRequestX11, ionCreateWindow, ionCloseWindow, ionWindowCount, ionFindWindow,
     ionShowWindow, ionHideWindow, ionFocusWindow,
-    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag, ionWindowTitleBarDoubleClick, ionSetBadgeCount,
+    ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag, ionWindowTitleBarDoubleClick, ionWindowSetMaximizeButton, ionUnmaximizeWindow, ionWindowIsMaximized, ionSetBadgeCount,
     ionMinimizeWindow, ionMaximizeWindow,
     ionSetWindowTitle, ionSetWindowSize, ionSetWindowPosition,
     ionSetWindowAlwaysOnTop, ionSetWindowDecorations, ionWindowRequestUserAttention, ionBeep,
@@ -65,9 +65,9 @@ export interface WindowFrame {
 export const NoBackgroundColor: int32 = -1 as int32;
 
 export const TitleBarStandard: int32 = 0 as int32;
-// macOS: the content lies under a transparent titlebar that keeps the traffic lights; read
-// titleBarInset for the strip to keep clear and call startWindowDrag to move the window from it.
-// Windows and Linux keep the standard titlebar.
+// The content covers the titlebar: read titleBarInset for the strip to keep clear and call
+// startWindowDrag to move the window from it. macOS keeps its traffic lights there; on Windows and
+// Linux the app draws minimize, maximize and close itself (setMaximizeButtonRect, isMaximized).
 export const TitleBarOverlay: int32 = 1 as int32;
 
 // Logical pixels from the content's top edge (height) and leading edge (leading, the traffic lights).
@@ -199,6 +199,9 @@ export function hide(win: Window):               void { ionHideWindow(win.id); }
 export function focus(win: Window):              void { ionFocusWindow(win.id); }
 export function minimize(win: Window):           void { ionMinimizeWindow(win.id); }
 export function maximize(win: Window):           void { ionMaximizeWindow(win.id); }
+export function unmaximize(win: Window):         void { ionUnmaximizeWindow(win.id); }
+// Read it again on WindowEventResized: the user maximizes a window without the app too.
+export function isMaximized(win: Window):        boolean { return ionWindowIsMaximized(win.id) !== (0 as int32); }
 
 export function setTitle(win: Window, title: string):                void { ionSetWindowTitle(win.id, title); }
 export function setSize(win: Window, width: int32, height: int32):   void { ionSetWindowSize(win.id, width, height); }
@@ -215,8 +218,9 @@ export function setBadgeCount(count: int32): boolean {
     return ionSetBadgeCount(count) !== (0 as int32);
 }
 export function setDecorations(win: Window, on: boolean):            void { ionSetWindowDecorations(win.id, on ? (1 as int32) : (0 as int32)); }
-// The strip an overlay titlebar covers; zero for a standard one, in native fullscreen, and on
-// Windows and Linux. It changes with fullscreen: read it again on WindowEventResized.
+// The strip an overlay titlebar covers; zero for a standard one, without decorations and in native
+// fullscreen. On Windows and Linux the height is the OS titlebar's and leading is 0. It changes with
+// fullscreen: read it again on WindowEventResized.
 export function titleBarInset(win: Window): TitleBarInset {
     return { height: ionWindowTitleBarHeight(win.id), leading: ionWindowTitleBarLeading(win.id) };
 }
@@ -225,9 +229,15 @@ export function titleBarInset(win: Window): TitleBarInset {
 // button is released, as a drag on the OS's titlebar. Any other time it does nothing.
 export function startWindowDrag(win: Window): void { ionWindowStartDrag(win.id); }
 // From the double-click handler of an app-drawn titlebar strip: what the OS's own titlebar does on a
-// double-click. macOS follows the user's setting (Fill, Zoom, Minimize or nothing); Windows and Linux
-// keep their standard titlebar under TitleBarOverlay, so it does nothing there.
+// double-click. macOS and Linux follow the user's setting (Fill, Zoom, Minimize or nothing); Windows
+// maximizes or restores.
 export function titleBarDoubleClick(win: Window): void { ionWindowTitleBarDoubleClick(win.id); }
+// Where the app draws its maximize button under TitleBarOverlay, in logical pixels of the content; set
+// it again when the button moves, and a zero size when there is none. Windows 11 opens its snap
+// layouts over it while the content keeps getting the pointer. It does nothing elsewhere.
+export function setMaximizeButtonRect(win: Window, x: int32, y: int32, width: int32, height: int32): void {
+    ionWindowSetMaximizeButton(win.id, x, y, width, height);
+}
 export function setWindowContentProtected(win: Window, on: boolean): void { ionSetWindowContentProtected(win.id, on ? (1 as int32) : (0 as int32)); }
 
 // The frame to pass back as WindowOptions.frame next launch; null once the window is closed.

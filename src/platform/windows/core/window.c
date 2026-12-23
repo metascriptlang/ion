@@ -10,9 +10,11 @@
 
 #include <dwmapi.h>
 #include <limits.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <windowsx.h>
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -80,12 +82,83 @@ static void clientToOuter(DWORD style, DWORD exStyle, UINT dpi, int cw, int ch, 
     *oh = r.bottom - r.top;
 }
 
-static void setClientSize(HWND hwnd, int cw, int ch) {
+static int overlaid(const IonWinWindow *w, DWORD style) {
+    return w->titleBarOverlay && (style & WS_CAPTION) == WS_CAPTION;
+}
+
+// gpui window.rs WindowBorderOffset: Windows 11 draws the window's border along its top edge too and
+// says how thick it is; Windows 10 has no such attribute and no such line.
+static int topBorder(HWND hwnd) {
+    const DWORD visibleFrameBorderThickness = 37;
+    UINT thickness = 0;
+    return SUCCEEDED(DwmGetWindowAttribute(hwnd, visibleFrameBorderThickness, &thickness, sizeof thickness)) ? (int)thickness : 0;
+}
+
+// Grows a client rectangle in screen pixels to the window around it.
+static void addFrame(const IonWinWindow *w, HWND hwnd, DWORD style, RECT *r) {
+    LONG top = r->top;
+    AdjustWindowRectExForDpi(r, style, FALSE, (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), GetDpiForWindow(hwnd));
+    if (overlaid(w, style)) r->top = top - topBorder(hwnd);
+}
+
+static SIZE outerSize(const IonWinWindow *w, HWND hwnd, int cw, int ch) {
+    UINT dpi = GetDpiForWindow(hwnd);
+    RECT r = {0, 0, MulDiv(cw > 0 ? cw : 1, (int)dpi, 96), MulDiv(ch > 0 ? ch : 1, (int)dpi, 96)};
+    addFrame(w, hwnd, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), &r);
+    return (SIZE){r.right - r.left, r.bottom - r.top};
+}
+
+static void setClientSize(const IonWinWindow *w, HWND hwnd, int cw, int ch) {
     if (IsZoomed(hwnd) || IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
-    int ow, oh;
-    clientToOuter((DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE),
-                  GetDpiForWindow(hwnd), cw > 0 ? cw : 1, ch > 0 ? ch : 1, &ow, &oh);
-    SetWindowPos(hwnd, NULL, 0, 0, ow, oh, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    SIZE outer = outerSize(w, hwnd, cw, ch);
+    SetWindowPos(hwnd, NULL, 0, 0, outer.cx, outer.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// tao event_loop.rs WM_NCCALCSIZE: a pixel left on the edge of an auto-hidden taskbar lets it open.
+static void leaveAutoHiddenTaskbar(HWND hwnd, RECT *r) {
+    MONITORINFO mi = {sizeof mi};
+    if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    for (UINT edge = ABE_LEFT; edge <= ABE_BOTTOM; edge++) {
+        APPBARDATA bar = {sizeof bar};
+        bar.uEdge = edge;
+        bar.rc = mi.rcMonitor;
+        if (SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &bar) == 0) continue;
+        if (edge == ABE_LEFT) r->left += 1;
+        if (edge == ABE_TOP) r->top += 1;
+        if (edge == ABE_RIGHT) r->right -= 1;
+        if (edge == ABE_BOTTOM) r->bottom -= 1;
+    }
+}
+
+// gpui events.rs handle_calc_client_size: the frame keeps its sides and bottom, so Windows still
+// resizes, snaps and shadows the window, and the content takes the caption. A maximized window
+// overhangs its monitor by the frame on every side.
+static LRESULT overlayClientRect(IonWinWindow *w, WPARAM wParam, LPARAM lParam) {
+    RECT *r = wParam ? &((NCCALCSIZE_PARAMS *)lParam)->rgrc[0] : (RECT *)lParam;
+    RECT outer = *r;
+    LRESULT result = DefWindowProcW(w->hwnd, WM_NCCALCSIZE, wParam, lParam);
+    if (!IsZoomed(w->hwnd)) {
+        r->top = outer.top + topBorder(w->hwnd);
+        return result;
+    }
+    r->top = outer.top + (r->left - outer.left);
+    leaveAutoHiddenTaskbar(w->hwnd, r);
+    return result;
+}
+
+// DefWindowProc answers the frame that is left; the top resize edge and the app's maximize button lie
+// over the content. HTMAXBUTTON is what makes Windows 11 open its snap layouts.
+static LRESULT overlayHit(IonWinWindow *w, WPARAM wParam, LPARAM lParam) {
+    HWND hwnd = w->hwnd;
+    LRESULT hit = DefWindowProcW(hwnd, WM_NCHITTEST, wParam, lParam);
+    if (hit != HTCLIENT || !w->resizable) return hit;
+    POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+    ScreenToClient(hwnd, &pt);
+    int dpi = (int)GetDpiForWindow(hwnd);
+    int edge = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    if (!IsZoomed(hwnd) && pt.y < edge) return HTTOP;
+    POINT logical = {MulDiv(pt.x, 96, dpi), MulDiv(pt.y, 96, dpi)};
+    return PtInRect(&w->maxButton, logical) ? HTMAXBUTTON : HTCLIENT;
 }
 
 static BOOL systemAppsDark(void) {
@@ -155,10 +228,9 @@ static int edgesOfSizing(int side) {
     }
 }
 
-static void decorationSize(HWND hwnd, int *dw, int *dh) {
+static void decorationSize(const IonWinWindow *w, int *dw, int *dh) {
     RECT r = {0, 0, 0, 0};
-    AdjustWindowRectExForDpi(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), FALSE,
-                             (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), GetDpiForWindow(hwnd));
+    addFrame(w, w->hwnd, (DWORD)GetWindowLongPtrW(w->hwnd, GWL_STYLE), &r);
     *dw = r.right - r.left;
     *dh = r.bottom - r.top;
 }
@@ -166,7 +238,7 @@ static void decorationSize(HWND hwnd, int *dw, int *dh) {
 // winit event_loop.rs WM_SIZING, with a base the cells start from.
 static void snapSizing(IonWinWindow *w, int side, RECT *r) {
     int dw, dh;
-    decorationSize(w->hwnd, &dw, &dh);
+    decorationSize(w, &dw, &dh);
     IonBox box = {r->left, r->top, r->right - r->left, r->bottom - r->top};
     ion_sizing_snap(&box, edgesOfSizing(side), dw, dh, w->cellW, w->cellH, w->baseW, w->baseH);
     *r = (RECT){box.x, box.y, box.x + box.width, box.y + box.height};
@@ -245,6 +317,10 @@ static LRESULT CALLBACK ionWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
     }
     if (w == NULL) return DefWindowProcW(hwnd, msg, wParam, lParam);
     switch (msg) {
+        case WM_NCCALCSIZE:
+        case WM_NCHITTEST:
+            if (!overlaid(w, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE))) return DefWindowProcW(hwnd, msg, wParam, lParam);
+            return msg == WM_NCCALCSIZE ? overlayClientRect(w, wParam, lParam) : overlayHit(w, wParam, lParam);
         case WM_ACTIVATE:
             w->active = LOWORD(wParam) != WA_INACTIVE;
             if (w->active != w->focused) {
@@ -368,6 +444,7 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
     DWORD style = frameStyle((flags & ION_WIN_DECORATIONS) != 0, (flags & ION_WIN_RESIZABLE) != 0);
     DWORD exStyle = (flags & ION_WIN_ALWAYS_ON_TOP) ? WS_EX_TOPMOST : 0;
     w->resizable = (flags & ION_WIN_RESIZABLE) != 0;
+    w->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
     int ow, oh;
     clientToOuter(style, exStyle, GetDpiForSystem(),
                   width > 0 ? width : 1280, height > 0 ? height : 720, &ow, &oh);
@@ -380,10 +457,6 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
     if (hwnd == NULL) { freeWindow(w); return ION_WINDOW_INVALID; }
     applySystemTheme(hwnd);
 
-    // The window's own DPI is known only now (a secondary monitor may differ
-    // from the system DPI): size the client area again with it.
-    setClientSize(hwnd, width > 0 ? width : 1280, height > 0 ? height : 720);
-
     w->hwnd = hwnd;
     if (!ionCompAttach(w)) {
         w->hwnd = NULL;
@@ -392,6 +465,10 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
         return ION_WINDOW_INVALID;
     }
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)w);
+    // The window's own DPI is known only now (a secondary monitor may differ
+    // from the system DPI): size the client area again with it.
+    if (w->titleBarOverlay) SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    setClientSize(w, hwnd, width > 0 ? width : 1280, height > 0 ? height : 720);
     ion_frame_window_open(w->id);
     ionWebView2RegisterDrop(hwnd);
     installCloakHook();
@@ -491,6 +568,8 @@ void ionShowWindow(IonWindowId id) {
 void ionHideWindow(IonWindowId id)     { HWND h = ionWinHwnd(id); if (h) ShowWindow(h, SW_HIDE); }
 void ionMinimizeWindow(IonWindowId id) { HWND h = ionWinHwnd(id); if (h) ShowWindow(h, SW_MINIMIZE); }
 void ionMaximizeWindow(IonWindowId id) { HWND h = ionWinHwnd(id); if (h) ShowWindow(h, SW_MAXIMIZE); }
+void ionUnmaximizeWindow(IonWindowId id) { HWND h = ionWinHwnd(id); if (h && IsZoomed(h)) ShowWindow(h, SW_RESTORE); }
+int  ionWindowIsMaximized(IonWindowId id) { HWND h = ionWinHwnd(id); return h != NULL && IsZoomed(h) ? 1 : 0; }
 
 // A background process cannot always take the foreground; winit
 // window.rs:1832-1867 synthesises an Alt key press to get the permission.
@@ -515,8 +594,8 @@ void ionSetWindowTitle(IonWindowId id, const char *t) {
 }
 
 void ionSetWindowSize(IonWindowId id, int w, int h) {
-    HWND hwnd = ionWinHwnd(id);
-    if (hwnd) setClientSize(hwnd, w, h);
+    IonWinWindow *window = ionWinWindow(id);
+    if (window) setClientSize(window, window->hwnd, w, h);
 }
 
 // The outer (frame) top-left, in virtual-screen pixels: winit window.rs:560-585
@@ -565,8 +644,10 @@ void ionWindowSetAutomation(IonWindowId id, IonAutomationGetObject getObject, Io
 // client area keeps its size and screen position; a maximized or minimized
 // window only has its frame refreshed. winit window_state.rs:496-514.
 int ionWindowTitleBarHeight(IonWindowId id) {
-    (void)id;
-    return 0;
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL || !overlaid(w, (DWORD)GetWindowLongPtrW(w->hwnd, GWL_STYLE))) return 0;
+    return GetSystemMetricsForDpi(SM_CYCAPTION, 96) + GetSystemMetricsForDpi(SM_CYSIZEFRAME, 96) +
+           GetSystemMetricsForDpi(SM_CXPADDEDBORDER, 96);
 }
 
 int ionWindowTitleBarLeading(IonWindowId id) {
@@ -581,11 +662,18 @@ void ionWindowStartDrag(IonWindowId id) {
     POINT pt;
     if (w == NULL || !(GetKeyState(VK_LBUTTON) & 0x8000) || !GetCursorPos(&pt)) return;
     ReleaseCapture();
+    w->dragging = 1;
     PostMessageW(w->hwnd, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y));
 }
 
 void ionWindowTitleBarDoubleClick(IonWindowId id) {
-    (void)id;
+    IonWinWindow *w = ionWinWindow(id);
+    if (w != NULL && w->resizable) ShowWindow(w->hwnd, IsZoomed(w->hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+}
+
+void ionWindowSetMaximizeButton(IonWindowId id, int x, int y, int width, int height) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w != NULL) SetRect(&w->maxButton, x, y, x + width, y + height);
 }
 
 void ionSetWindowDecorations(IonWindowId id, int on) {
@@ -606,7 +694,7 @@ void ionSetWindowDecorations(IonWindowId id, int on) {
     if (IsZoomed(h) || IsIconic(h)) {
         flags |= SWP_NOMOVE | SWP_NOSIZE;
     } else {
-        AdjustWindowRectExForDpi(&r, style, FALSE, (DWORD)GetWindowLongPtrW(h, GWL_EXSTYLE), GetDpiForWindow(h));
+        addFrame(w, h, style, &r);
     }
     SetWindowPos(h, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top, flags);
 }
@@ -647,7 +735,7 @@ int ionWindowFrameRead(IonWindowId id) {
     if (GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi))
         OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
     int dw, dh;
-    decorationSize(w->hwnd, &dw, &dh);
+    decorationSize(w, &dw, &dh);
     UINT dpi = GetDpiForWindow(w->hwnd);
     int maximized = IsZoomed(w->hwnd) || w->showMaximized ||
                     (IsIconic(w->hwnd) && (wp.flags & WPF_RESTORETOMAXIMIZED));
@@ -664,12 +752,10 @@ void ionWindowRestoreFrame(IonWindowId id, int x, int y, int width, int height, 
     HWND h = w->hwnd;
     if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, SW_RESTORE);
     SetWindowPos(h, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    int ow, oh;
-    clientToOuter((DWORD)GetWindowLongPtrW(h, GWL_STYLE), (DWORD)GetWindowLongPtrW(h, GWL_EXSTYLE),
-                  GetDpiForWindow(h), width > 0 ? width : 1, height > 0 ? height : 1, &ow, &oh);
+    SIZE outer = outerSize(w, h, width, height);
     struct { IonBox areas[16]; int count; } list = {0};
     EnumDisplayMonitors(NULL, NULL, collectWorkArea, (LPARAM)&list);
-    IonBox box = ion_box_fit((IonBox){x, y, ow, oh}, list.areas, list.count);
+    IonBox box = ion_box_fit((IonBox){x, y, outer.cx, outer.cy}, list.areas, list.count);
     SetWindowPos(h, NULL, box.x, box.y, box.width, box.height, SWP_NOZORDER | SWP_NOACTIVATE);
     if (!maximized) return;
     if (IsWindowVisible(h)) ShowWindow(h, SW_MAXIMIZE);

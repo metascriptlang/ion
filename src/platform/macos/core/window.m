@@ -315,6 +315,19 @@ void ionMaximizeWindow(IonWindowId winId) {
     if (st && st->sdlWindow) SDL_MaximizeWindow(st->sdlWindow);
 }
 
+int ionWindowIsMaximized(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    return st && st->sdlWindow && (SDL_GetWindowFlags(st->sdlWindow) & SDL_WINDOW_MAXIMIZED) ? 1 : 0;
+}
+
+void ionUnmaximizeWindow(IonWindowId winId) {
+    if (ionWindowIsMaximized(winId)) SDL_RestoreWindow(ionMacWindowState(winId)->sdlWindow);
+}
+
+void ionWindowSetMaximizeButton(IonWindowId winId, int x, int y, int width, int height) {
+    (void)winId; (void)x; (void)y; (void)width; (void)height;
+}
+
 void ionSetWindowTitle(IonWindowId winId, const char *title) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (!st || !st->sdlWindow) return;

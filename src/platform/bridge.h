@@ -64,9 +64,10 @@ int  ionRequestX11(void);
 // windows, and shows on the active Space, over a fullscreen app too, as Electron's
 // type: 'panel' and Ghostty's quick terminal. Windows and Linux create an ordinary window.
 #define ION_WIN_PANEL          (1 << 7)
-// macOS: the app's content lies under a transparent titlebar with no title text (full-size content
-// view, tao's with_titlebar_transparent + with_fullsize_content_view); AppKit keeps the traffic
-// lights. Windows and Linux keep their standard titlebar.
+// The app's content covers the titlebar's strip. macOS: under a transparent titlebar with no title
+// text (full-size content view, tao's with_titlebar_transparent + with_fullsize_content_view); AppKit
+// keeps the traffic lights. Windows and Linux: no titlebar at all, the app draws its own buttons; the
+// window keeps the shadow, the resize edges and the snapping of a titled one.
 #define ION_WIN_TITLEBAR_OVERLAY (1 << 8)
 #define ION_WIN_DEFAULT        (ION_WIN_RESIZABLE | ION_WIN_DECORATIONS | ION_WIN_VISIBLE)
 
@@ -161,6 +162,8 @@ void        ionHideWindow(IonWindowId id);
 void        ionFocusWindow(IonWindowId id);
 void        ionMinimizeWindow(IonWindowId id);
 void        ionMaximizeWindow(IonWindowId id);
+void        ionUnmaximizeWindow(IonWindowId id);   // nothing on a window that is not maximized
+int         ionWindowIsMaximized(IonWindowId id);
 void        ionSetWindowTitle(IonWindowId id, const char *title);
 void        ionSetWindowSize(IonWindowId id, int width, int height);
 void        ionSetWindowPosition(IonWindowId id, int x, int y);
@@ -185,9 +188,10 @@ typedef int  (*IonAutomationGetObject)(void *hwnd, unsigned long long wParam, lo
 typedef void (*IonAutomationDisconnect)(void *hwnd);
 void        ionWindowSetAutomation(IonWindowId id, IonAutomationGetObject getObject, IonAutomationDisconnect disconnect);
 void        ionSetWindowDecorations(IonWindowId id, int on);
-// The strip an overlay titlebar covers at the top of the content, in logical pixels: its height and
-// the width its traffic lights take from the leading edge. 0 for a standard titlebar, in native
-// fullscreen and on Windows and Linux.
+// The strip an overlay titlebar covers at the top of the content, in logical pixels: its height (on
+// Windows and Linux the height the OS's own titlebar has there) and the width its traffic lights take
+// from the leading edge, 0 on Windows and Linux. Both 0 for a standard titlebar, without decorations
+// and in native fullscreen.
 int         ionWindowTitleBarHeight(IonWindowId id);
 int         ionWindowTitleBarLeading(IonWindowId id);
 // Moves the window with the pointer while the primary button stays down, as the OS's own titlebar
@@ -195,8 +199,13 @@ int         ionWindowTitleBarLeading(IonWindowId id);
 // other time it does nothing.
 void        ionWindowStartDrag(IonWindowId id);
 // What a double-click on the OS's own titlebar does, for a double-click on an app-drawn strip:
-// on macOS the user's choice (Fill, Zoom, Minimize or nothing). Nothing on Windows and Linux.
+// on macOS and Linux the user's choice (Fill, Zoom, Minimize or nothing; gtk-titlebar-double-click),
+// on Windows maximize or restore.
 void        ionWindowTitleBarDoubleClick(IonWindowId id);
+// Where the app draws its maximize button under an overlay titlebar, in logical pixels of the content;
+// zero size for none. Windows 11 opens its snap layouts over it, and the content still gets the
+// pointer there. Nothing on macOS and Linux.
+void        ionWindowSetMaximizeButton(IonWindowId id, int x, int y, int width, int height);
 void        ionSetWindowContentProtected(IonWindowId id, int on);
 
 // Current drawable size of the window in PIXELS (content area × backing scale).

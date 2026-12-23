@@ -424,21 +424,25 @@ static int anyButtonHeld(WPARAM wParam) {
     return (GET_KEYSTATE_WPARAM(wParam) & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2)) != 0;
 }
 
+static void trackLeave(IonWinWindow *w, DWORD area) {
+    if (w->tracking == area) return;
+    TRACKMOUSEEVENT tme = { sizeof tme, area, w->hwnd, 0 };
+    TrackMouseEvent(&tme);
+    w->tracking = area;
+}
+
+// Crossing between the content and the app's maximize button, which is non-client to Windows, leaves
+// one area after entering the other: only the leave of the area the pointer was last seen in counts.
+static void leaveMessage(IonWinWindow *w, DWORD area) {
+    if (w->tracking != area) return;
+    w->tracking = 0;
+    if (GetCapture() != w->hwnd) pushPointer(w->id, ION_INPUT_LEAVE, w->lastX, w->lastY, 0, 0);
+}
+
 static void mouseMessage(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam) {
     HWND hwnd = w->hwnd;
     POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
     if (msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL) ScreenToClient(hwnd, &pt);
-
-    if (msg == WM_MOUSELEAVE) {
-        w->tracking = 0;
-        if (GetCapture() != hwnd) pushPointer(w->id, ION_INPUT_LEAVE, w->lastX, w->lastY, 0, 0);
-        return;
-    }
-    if (msg == WM_MOUSEMOVE && !w->tracking) {
-        TRACKMOUSEEVENT tme = { sizeof tme, TME_LEAVE, hwnd, 0 };
-        TrackMouseEvent(&tme);
-        w->tracking = 1;
-    }
 
     switch (msg) {
         case WM_MOUSEMOVE:
@@ -458,6 +462,27 @@ static void mouseMessage(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam
     }
     w->lastX = pt.x;
     w->lastY = pt.y;
+}
+
+// The app draws its maximize button, so what Windows reports there as non-client is content input. A
+// press captures the pointer, and the moves and the release after it arrive as client messages.
+static void maximizeButtonMessage(IonWinWindow *w, UINT msg, LPARAM lParam) {
+    POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+    ScreenToClient(w->hwnd, &pt);
+    UINT client = msg == WM_NCMOUSEMOVE ? WM_MOUSEMOVE : msg == WM_NCLBUTTONUP ? WM_LBUTTONUP : WM_LBUTTONDOWN;
+    if (client == WM_MOUSEMOVE) trackLeave(w, TME_LEAVE | TME_NONCLIENT);
+    mouseMessage(w, client, 0, MAKELPARAM(pt.x, pt.y));
+}
+
+// tao posts WM_LBUTTONUP after its drag for the same reason: the move loop takes the release, and the
+// content would hold the press for good.
+static LRESULT runCaptionDrag(IonWinWindow *w, WPARAM wParam, LPARAM lParam) {
+    IonWindowId id = w->id;
+    w->dragging = 0;
+    LRESULT result = DefWindowProcW(w->hwnd, WM_NCLBUTTONDOWN, wParam, lParam);
+    if (ionWinWindow(id) == w && !(GetKeyState(VK_LBUTTON) & 0x8000))
+        pushPointer(id, ION_INPUT_BUTTON, w->lastX, w->lastY, 1, 0);
+    return result;
 }
 
 static LPCWSTR cursorShape(int cursor) {
@@ -583,13 +608,31 @@ int ionWinHandleInput(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam, L
     int win = w->id;
     *result = 0;
     switch (msg) {
+        case WM_MOUSELEAVE:
+            leaveMessage(w, TME_LEAVE);
+            return 1;
+        case WM_NCMOUSELEAVE:
+            leaveMessage(w, TME_LEAVE | TME_NONCLIENT);
+            return 0;
+        case WM_NCLBUTTONDOWN:
+            if (wParam == HTCAPTION && w->dragging) {
+                *result = runCaptionDrag(w, wParam, lParam);
+                return 1;
+            }
+            // fall through
+        case WM_NCMOUSEMOVE: case WM_NCLBUTTONDBLCLK: case WM_NCLBUTTONUP:
+            if (wParam != HTMAXBUTTON || !w->titleBarOverlay) return 0;
+            maximizeButtonMessage(w, msg, lParam);
+            return 1;
+
         case WM_MOUSEMOVE:
+            trackLeave(w, TME_LEAVE);
+            // fall through
         case WM_LBUTTONDOWN: case WM_LBUTTONUP:
         case WM_RBUTTONDOWN: case WM_RBUTTONUP:
         case WM_MBUTTONDOWN: case WM_MBUTTONUP:
         case WM_XBUTTONDOWN: case WM_XBUTTONUP:
         case WM_MOUSEWHEEL:  case WM_MOUSEHWHEEL:
-        case WM_MOUSELEAVE:
             mouseMessage(w, msg, wParam, lParam);
             if (msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP) *result = TRUE;
             return 1;
