@@ -1,6 +1,6 @@
 // The C side of gamepad.ms: the page's own gamepads in a browser, on Android those a small Java library
 // reads at the activity's window, else SDL's gamepad part, compiled from
-// vendor/sdl on Windows and Linux. The file lists are Godot's drivers/sdl/SCsub; an app without gamepads
+// vendor/sdl on Windows, Linux and iOS. The file lists are Godot's drivers/sdl/SCsub; an app without gamepads
 // compiles none of them.
 import { exec } from "std/process";
 import { androidLibrary } from "./android";
@@ -30,7 +30,7 @@ when (macos) {
 	@passL("-lSDL3");
 }
 
-when (windows || linux) {
+when (windows || linux || ios) {
 	@passC("-DSDL_PLATFORM_PRIVATE");
 	@passC("-I./platform/common/sdl");
 	@passC("-I../vendor/sdl");
@@ -156,6 +156,25 @@ when (linux) {
 	@passL("-ldl");
 	@passL("-lpthread");
 	@passL("-lm");
+}
+
+when (ios) {
+	@compile("../vendor/sdl/core/unix/SDL_appid.c");
+	@compile("../vendor/sdl/core/unix/SDL_poll.c");
+	@compile("../vendor/sdl/haptic/dummy/SDL_syshaptic.c");
+	@compile("../vendor/sdl/joystick/apple/SDL_mfijoystick.m", "-fobjc-arc");
+	@compile("../vendor/sdl/thread/pthread/SDL_syscond.c");
+	@compile("../vendor/sdl/thread/pthread/SDL_sysmutex.c");
+	@compile("../vendor/sdl/thread/pthread/SDL_sysrwlock.c");
+	@compile("../vendor/sdl/thread/pthread/SDL_syssem.c");
+	@compile("../vendor/sdl/thread/pthread/SDL_systhread.c");
+	@compile("../vendor/sdl/thread/pthread/SDL_systls.c");
+	@compile("../vendor/sdl/timer/unix/SDL_systimer.c");
+	@passL("-framework Foundation");
+	@passL("-framework UIKit");
+	@passL("-framework GameController");
+	@passL("-framework CoreHaptics");
+	@passL("-framework CoreMotion");
 }
 
 when (windows) {

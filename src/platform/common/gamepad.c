@@ -2,6 +2,8 @@
 
 #include "../bridge.h"
 #include <SDL3/SDL.h>
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
 
 static SDL_Gamepad *s_pads[ION_GAMEPAD_SLOTS];
 
@@ -18,6 +20,9 @@ static const int kButtons[ION_GAMEPAD_BUTTONS] = {
 int ionGamepadStart(void) {
 #ifndef __APPLE__
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#endif
+#ifdef SDL_PLATFORM_IOS
+    SDL_SetMainReady();
 #endif
     SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");

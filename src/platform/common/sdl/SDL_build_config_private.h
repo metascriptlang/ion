@@ -1,11 +1,16 @@
-// Ion's SDL: gamepads only, on Windows and Linux. After Godot's drivers/sdl/SDL_build_config_private.h.
+// Ion's SDL: gamepads only, on Windows, Linux and iOS. After Godot's drivers/sdl/SDL_build_config_private.h.
 #pragma once
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#else
+#define HAVE_MALLOC_H 1
+#endif
 
 #define HAVE_LIBC 1
 #define HAVE_FLOAT_H 1
 #define HAVE_INTTYPES_H 1
 #define HAVE_LIMITS_H 1
-#define HAVE_MALLOC_H 1
 #define HAVE_MATH_H 1
 #define HAVE_MEMORY_H 1
 #define HAVE_STDARG_H 1
@@ -67,6 +72,20 @@
 #define SDL_FILESYSTEM_DUMMY 1
 #define SDL_FSOPS_DUMMY 1
 
+#elif TARGET_OS_IPHONE
+
+#define SDL_PLATFORM_PRIVATE_NAME "iOS"
+#define SDL_HIDAPI_DISABLED 1
+#define HAVE_ALLOCA_H 1
+#define SDL_LOADSO_DUMMY 1
+#define SDL_HAPTIC_DUMMY 1
+#define SDL_TIMER_UNIX 1
+#define SDL_JOYSTICK_MFI 1
+#define SDL_THREAD_PTHREAD 1
+#define SDL_THREAD_PTHREAD_RECURSIVE_MUTEX 1
+#define SDL_FILESYSTEM_DUMMY 1
+#define SDL_FSOPS_DUMMY 1
+
 #else
-#error "Ion compiles SDL on Windows and Linux only; macOS links the SDL3 library"
+#error "Ion compiles SDL on Windows, Linux and iOS; macOS links the SDL3 library"
 #endif
