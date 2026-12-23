@@ -114,6 +114,14 @@ static void setClientSize(const IonWinWindow *w, HWND hwnd, int cw, int ch) {
     SetWindowPos(hwnd, NULL, 0, 0, outer.cx, outer.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+// tao window.rs set_fullscreen, Borderless: the shell lowers the taskbar under a window that covers its monitor.
+static void fillMonitor(HWND hwnd) {
+    MONITORINFO mi = {sizeof mi};
+    if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    const RECT *r = &mi.rcMonitor;
+    SetWindowPos(hwnd, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 // tao event_loop.rs WM_NCCALCSIZE: a pixel left on the edge of an auto-hidden taskbar lets it open.
 static void leaveAutoHiddenTaskbar(HWND hwnd, RECT *r) {
     MONITORINFO mi = {sizeof mi};
@@ -441,7 +449,8 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
     IonWinWindow *w = allocWindow(label);
     if (w == NULL) return ION_WINDOW_INVALID;
 
-    DWORD style = frameStyle((flags & ION_WIN_DECORATIONS) != 0, (flags & ION_WIN_RESIZABLE) != 0);
+    int fullscreen = (flags & ION_WIN_FULLSCREEN) != 0;
+    DWORD style = frameStyle((flags & ION_WIN_DECORATIONS) != 0 && !fullscreen, (flags & ION_WIN_RESIZABLE) != 0);
     DWORD exStyle = (flags & ION_WIN_ALWAYS_ON_TOP) ? WS_EX_TOPMOST : 0;
     w->resizable = (flags & ION_WIN_RESIZABLE) != 0;
     w->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
@@ -468,7 +477,8 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
     // The window's own DPI is known only now (a secondary monitor may differ
     // from the system DPI): size the client area again with it.
     if (w->titleBarOverlay) SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    setClientSize(w, hwnd, width > 0 ? width : 1280, height > 0 ? height : 720);
+    if (fullscreen) fillMonitor(hwnd);
+    else setClientSize(w, hwnd, width > 0 ? width : 1280, height > 0 ? height : 720);
     ion_frame_window_open(w->id);
     ionWebView2RegisterDrop(hwnd);
     installCloakHook();
