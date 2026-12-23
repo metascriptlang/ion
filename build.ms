@@ -12,6 +12,7 @@ import {
 	systemCommand,
 	test,
 } from "std/build";
+import { isDir } from "std/fs";
 import { dirname } from "std/fs/path";
 
 project({
@@ -52,7 +53,10 @@ const chosenTests = option(
 );
 
 const msc = path(mscExe());
-const std = path(`${dirname(dirname(mscExe()))}/std`);
+const mscDir = dirname(mscExe());
+const mscHome = [mscDir, dirname(mscDir)].find((home: string): boolean => isDir(`${home}/std`));
+if (mscHome === undefined) throw new Error(`no std beside ${mscExe()} or one level above it`);
+const std = path(`${mscHome}/std`);
 
 function check(
 	args: Arg[],
