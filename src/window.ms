@@ -33,7 +33,7 @@ export function resourcePath(): string {
 //   const font = readResource("assets/JetBrainsMonoNL-Regular.ttf");
 //
 // On Android the file stays inside the APK, so `resourcePath()` ("/android_asset") is no path to
-// open; read through this instead.
+// open; read through this instead. Several threads may read at once.
 export function readResource(path: string): Result<Buffer, string> {
 	when (android) {
 		const bytes = ionReadAsset(path);

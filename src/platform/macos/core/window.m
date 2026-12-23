@@ -219,16 +219,11 @@ void ionSyncFrameState(IonWindowId winId) {
 
 // ---- Bundle resource path --------------------------------------------------
 
-static NSString *s_resourcePath = nil;
-
 msString ionResourcePath(void) {
-    if (s_resourcePath == nil) {
-        NSString *path = [[NSBundle mainBundle] resourcePath];
-        // Unbundled dev binary: NSBundle returns the binary's dir, not a
-        // real Resources/. Detect by suffix; fall back to empty.
-        s_resourcePath = (path && [path hasSuffix:@"/Contents/Resources"]) ? path : @"";
-    }
-    return nsStringToMs(s_resourcePath);
+    NSString *path = [[NSBundle mainBundle] resourcePath];
+    // Unbundled dev binary: NSBundle returns the binary's dir, not a
+    // real Resources/. Detect by suffix; fall back to empty.
+    return [path hasSuffix:@"/Contents/Resources"] ? nsStringToMs(path) : MS_EMPTY_STRING;
 }
 
 void *ionWindowDevice(IonWindowId winId) {

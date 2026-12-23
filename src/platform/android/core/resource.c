@@ -7,7 +7,7 @@
 
 extern AAssetManager *ionAndroidAssets;
 
-static int s_status;
+static _Thread_local int s_status;
 
 msString ionResourcePath(void) {
     return msStringFromCStr("/android_asset");

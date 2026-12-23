@@ -502,7 +502,7 @@ msString ionResourcePath(void);
 msString ionAppIdentifier(void);
 
 // Android only (android/core/resource.c): the bytes of `path` inside the APK's assets.
-// ionAssetStatus reports the last read: 1 read, 0 no such asset, -1 no AssetManager attached.
+// ionAssetStatus reports the calling thread's last read: 1 read, 0 no such asset, -1 no AssetManager attached.
 msString ionReadAsset(const char *path);
 int      ionAssetStatus(void);
 

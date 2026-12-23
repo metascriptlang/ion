@@ -501,11 +501,7 @@ HWND ionGetMainHwnd(void) {
 // dev mode. Windows has no bundle concept — convention is to look in a
 // `resources/` subfolder next to the .exe.
 
-static char s_resourcePath[MAX_PATH * 4] = {0};  // ample room for UTF-8
-
 msString ionResourcePath(void) {
-    if (s_resourcePath[0] != 0) return cStringToMs(s_resourcePath);
-
     wchar_t exePath[MAX_PATH];
     DWORD n = GetModuleFileNameW(NULL, exePath, MAX_PATH);
     if (n == 0 || n >= MAX_PATH) return MS_EMPTY_STRING;
@@ -524,15 +520,15 @@ msString ionResourcePath(void) {
     // Only return path if directory exists; matches macOS "" fallback in dev.
     DWORD attrs = GetFileAttributesW(exePath);
     if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-        s_resourcePath[0] = 0;
         return MS_EMPTY_STRING;
     }
 
+    char resources[MAX_PATH * 4];  // ample room for UTF-8
     int needed = WideCharToMultiByte(CP_UTF8, 0, exePath, -1,
-                                     s_resourcePath, sizeof(s_resourcePath),
+                                     resources, sizeof(resources),
                                      NULL, NULL);
-    if (needed <= 0) { s_resourcePath[0] = 0; return MS_EMPTY_STRING; }
-    return cStringToMs(s_resourcePath);
+    if (needed <= 0) return MS_EMPTY_STRING;
+    return cStringToMs(resources);
 }
 
 HWND ionWinHwnd(IonWindowId id) {

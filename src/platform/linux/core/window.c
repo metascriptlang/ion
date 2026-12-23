@@ -253,11 +253,7 @@ GtkWidget *ionGetMainWindow(void) {
     return s_mainWindow;
 }
 
-static char s_resourcePath[PATH_MAX * 2] = {0};
-
 msString ionResourcePath(void) {
-    if (s_resourcePath[0] != 0) return cStringToMs(s_resourcePath);
-
     char exePath[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", exePath, sizeof(exePath) - 1);
     if (n <= 0) return MS_EMPTY_STRING;
@@ -267,14 +263,12 @@ msString ionResourcePath(void) {
     if (slash == NULL) return MS_EMPTY_STRING;
     *(slash + 1) = '\0';
 
-    snprintf(s_resourcePath, sizeof(s_resourcePath), "%sresources", exePath);
+    char resources[PATH_MAX * 2];
+    snprintf(resources, sizeof(resources), "%sresources", exePath);
 
     struct stat st;
-    if (stat(s_resourcePath, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        s_resourcePath[0] = 0;
-        return MS_EMPTY_STRING;
-    }
-    return cStringToMs(s_resourcePath);
+    if (stat(resources, &st) != 0 || !S_ISDIR(st.st_mode)) return MS_EMPTY_STRING;
+    return cStringToMs(resources);
 }
 
 void *ionWindowDevice(IonWindowId id) { (void)id; return NULL; }
