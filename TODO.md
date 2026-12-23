@@ -137,10 +137,14 @@ APK's assets, files and directories, and `readResource` reads them through the
 `AAssetManager` the generated `MainActivity` hands to the generated `ionAssets.c`
 before `MsMain` (measured 2026-10-22 on the Seeker, msc v0.3.4 `ae54a85be`: a probe of
 `examples/generatorAndroid` without `androidLibrary` read `assets/marker.txt` and
-`bundle/nested/inner.txt` and got `no asset` for a missing one; the emulator lane
-itself is parked on the compiler card
-`2026-10-22-androidlibrary-macro-crashes-the-comptime-vm-across-register-classes`, and
-the shared emulator's system server kept restarting that day). Permissions
+`bundle/nested/inner.txt` and got `no asset` for a missing one). Several threads may
+read at once (measured 2026-12-23 on m1m's Pixel 9 Pro emulator, msc `bba30c74d500`: six
+threads, 300 reads each over two files and a missing one, 0 wrong answers in both runs,
+1 wrong in both before; `test/resource.ms`, eight threads, passes on Windows and Linux
+with real files and on macOS unbundled, where every read is an error); that run built and launched the Debug fixture with
+`androidLibrary`, which the compiler card
+`2026-10-22-androidlibrary-macro-crashes-the-comptime-vm-across-register-classes` had
+stopped; the whole emulator lane is not run since. Permissions
 declared in `android.permissions` reach the manifest after `INTERNET`, the application
 sets `supportsRtl`, and `MainActivity` forwards permission and activity results to
 `NativeApp.permissionsResult` and `NativeApp.activityResult` (measured 2026-11-05 on m1m's
