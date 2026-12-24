@@ -1,7 +1,8 @@
 """Compares examples/webAudioScenes.ms on Ion's graph with the same program in Chrome.
 
 python3 examples/webAudioScenes.py        # CHROME=<path> names another browser of its kind
-Builds both, runs the page headless, and prints each line that differs by more than TOLERANCE.
+python3 examples/webAudioScenes.py emcc   # the wasm build against the js build, both in Chrome (needs emcc)
+Builds both, runs each, and prints every line that differs by more than TOLERANCE.
 """
 import http.server, os, queue, shutil, subprocess, sys, tempfile, threading
 
@@ -15,10 +16,10 @@ const done = () => fetch('/done', { method: 'POST', body: lines.join('\\n') });
 console.log = (...a) => { const line = a.join(' '); lines.push(line); log(line); if (line === 'end') done(); };
 addEventListener('error', (e) => { lines.push('error ' + e.message); done(); });
 addEventListener('unhandledrejection', (e) => { lines.push('error ' + (e.reason?.stack ?? e.reason)); done(); });
-</script><script type=module src=/scenes.js></script>"""
+</script><script src=/scenes.js KIND></script>"""
 
 
-def inChrome(script):
+def inChrome(files):
 	heard = queue.Queue()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
@@ -28,7 +29,11 @@ def inChrome(script):
 			self.send_header("Content-Type", kind)
 			self.end_headers()
 			self.wfile.write(body)
-		def do_GET(self): self.answer("text/javascript", script) if self.path == "/scenes.js" else self.answer("text/html", PAGE)
+		def do_GET(self):
+			name = self.path.lstrip("/")
+			if name == "scenes.js" and name not in files: name = "scenes"
+			if name in files: self.answer("application/wasm" if name.endswith(".wasm") else "text/javascript", files[name])
+			else: self.answer("text/html", PAGE.replace(b"KIND", b"" if any(f.endswith(".wasm") for f in files) else b"type=module"))
 		def do_POST(self):
 			body = self.rfile.read(int(self.headers["Content-Length"])).decode()
 			self.answer("text/plain", b"")
@@ -47,18 +52,25 @@ def inChrome(script):
 
 def built(*options):
 	out = tempfile.mkdtemp(prefix="webAudioScenes")
-	made = os.path.join(out, "scenes")
+	made = os.path.join(out, "scenes.js" if options else "scenes")
 	return made, subprocess.Popen([MSC, "build", *options, SOURCE, f"--output={made}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
-native, page = built(), built("--target=js")
-for made, job in (native, page):
+wasm = sys.argv[1:] == ["emcc"]
+first, page = built("--os=emcc") if wasm else built(), built("--target=js")
+for made, job in (first, page):
 	said = job.communicate()[0].decode()
 	if job.returncode: sys.exit(said)
-alone = subprocess.Popen([native[0]], stdout=subprocess.PIPE, text=True)
-script = page[0] if os.path.exists(page[0]) else page[0] + ".js"
-theirs = inChrome(open(script, "rb").read())
-ours = alone.communicate(timeout=50)[0].splitlines()
+
+
+def served(made):
+	script = made if os.path.exists(made) else made + ".js"
+	return inChrome({os.path.basename(f): open(os.path.join(os.path.dirname(script), f), "rb").read() for f in os.listdir(os.path.dirname(script)) if os.path.isfile(os.path.join(os.path.dirname(script), f))})
+
+
+alone = None if wasm else subprocess.Popen([first[0]], stdout=subprocess.PIPE, text=True)
+theirs = served(page[0])
+ours = served(first[0]) if wasm else alone.communicate(timeout=50)[0].splitlines()
 
 red = 0
 for a, b in zip(ours, theirs):
