@@ -45,6 +45,14 @@ static int widen(const char *utf8, wchar_t *out, int cap) {
 }
 #endif
 
+#ifdef __ANDROID__
+FILE *ionAudioOpen(const char *path);
+ma_vfs *ionAudioVfs(void);
+#define openFile ionAudioOpen
+#else
+#define openFile(path) fopen(path, "rb")
+#endif
+
 // ---- sounds ---------------------------------------------------------------
 
 typedef struct {
@@ -53,7 +61,6 @@ typedef struct {
 	ma_uint32 sampleRate;
 	ma_uint64 lengthFrames;
 	ma_uint32 ended;
-	int deviceError;
 	float volume;
 	int muted;
 } IonSound;
@@ -67,25 +74,43 @@ static int isPlaying(IonSound *s) {
 	return s->used && ma_sound_is_playing(&s->snd) && !ma_sound_at_end(&s->snd);
 }
 
-// ---- the output device ------------------------------------------------------
+// ---- devices ----------------------------------------------------------------
+
+// miniaudio's last backend is a null device, which plays into nothing and reports success. An iPhone app has
+// one audio session for all its devices: closing one must not end it under the others.
+static ma_result initDevice(const ma_device_config *cfg, ma_device *dev) {
+	ma_backend backends[ma_backend_null];
+	for (int i = 0; i < ma_backend_null; i++) backends[i] = (ma_backend)i;
+	ma_context_config ctx = ma_context_config_init();
+	ctx.coreaudio.sessionCategory = cfg->deviceType == ma_device_type_playback ? ma_ios_session_category_ambient : ma_ios_session_category_play_and_record;
+	ctx.coreaudio.sessionCategoryOptions = cfg->deviceType == ma_device_type_playback ? 0 : ma_ios_session_category_option_default_to_speaker;
+	ctx.coreaudio.noAudioSessionDeactivate = MA_TRUE;
+	return ma_device_init_ex(backends, ma_backend_null, &ctx, cfg, dev);
+}
 
 #ifndef MA_EMSCRIPTEN
+#ifdef MA_APPLE_MOBILE
+void ionAudioWatchApp(void);
+#endif
+
+#define MIX_RATE 48000
+#define MIX_CHANNELS 2
+
 // Chromium's delay (kStreamCloseDelaySeconds): sounds in a row share one opening of the device,
 // and the end of the last one has left the device's buffers.
 #define DEVICE_IDLE_SECONDS 5
 
+static ma_device g_device;
 static ma_thread g_deviceThread;
 static ma_event g_deviceWake;
-static ma_uint32 g_played;
+static ma_int32 g_deviceError;
 static ma_uint32 g_deviceClosing;
-
-static void deviceNotified(const ma_device_notification *n) {
-	if (n->type == ma_device_notification_type_started) ma_event_signal(&g_deviceWake);
-}
+static ma_uint32 g_played;
+static ma_uint32 g_held;
 
 static void mixSounds(ma_device *dev, void *out, const void *in, ma_uint32 frames) {
 	(void)in;
-	if (ma_atomic_load_32(&g_deviceClosing)) ma_silence_pcm_frames(out, frames, dev->playback.format, dev->playback.channels);
+	if (ma_atomic_load_32(&g_deviceClosing) || ma_atomic_load_32(&g_held)) ma_silence_pcm_frames(out, frames, dev->playback.format, dev->playback.channels);
 	else ma_engine_read_pcm_frames(&g_engine, out, frames, NULL);
 }
 
@@ -97,38 +122,66 @@ static int anyPlaying(void) {
 	return any;
 }
 
-static void failPlaying(ma_result why) {
-	ma_mutex_lock(&g_soundsLock);
-	for (int i = 0; i < MAX_SOUNDS; i++) {
-		if (!isPlaying(&g_sounds[i])) continue;
-		ma_sound_stop(&g_sounds[i].snd);
-		g_sounds[i].deviceError = (int)why;
-	}
-	ma_mutex_unlock(&g_soundsLock);
+static int deviceWanted(void) {
+	return !ma_atomic_load_32(&g_held) && anyPlaying();
 }
 
-static int deviceOpen(void) {
-	return ma_device_get_state(ma_engine_get_device(&g_engine)) == ma_device_state_started;
+static ma_result openDevice(void) {
+	ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
+	cfg.playback.format = ma_format_f32;
+	cfg.playback.channels = MIX_CHANNELS;
+	cfg.sampleRate = MIX_RATE;
+	cfg.dataCallback = mixSounds;
+	cfg.noPreSilencedOutputBuffer = MA_TRUE;
+	cfg.noFixedSizedCallback = MA_TRUE;
+	ma_result r = initDevice(&cfg, &g_device);
+	if (r != MA_SUCCESS) return r;
+	r = ma_device_start(&g_device);
+	if (r != MA_SUCCESS) ma_device_uninit(&g_device);
+	return r;
+}
+
+// Returns when no sound has played for a while, the app has left the front, or the device has been stopped for
+// two looks in a row; one look can fall inside miniaudio's own move to another output.
+static void watchDevice(void) {
+	int quietSeconds = 0, stoppedLooks = 0;
+	for (;;) {
+		ma_sleep(1000);
+		quietSeconds = ma_atomic_exchange_32(&g_played, 0) || anyPlaying() ? 0 : quietSeconds + 1;
+		stoppedLooks = ma_device_is_started(&g_device) ? 0 : stoppedLooks + 1;
+		if (stoppedLooks == 2) return;
+		if (quietSeconds < DEVICE_IDLE_SECONDS && !ma_atomic_load_32(&g_held)) continue;
+		ma_atomic_exchange_32(&g_deviceClosing, 1);
+		if (!deviceWanted()) return;
+		ma_atomic_exchange_32(&g_deviceClosing, 0);
+	}
 }
 
 static ma_thread_result MA_THREADCALL runDevice(void *unused) {
 	(void)unused;
 	for (;;) {
 		ma_event_wait(&g_deviceWake);
-		if (anyPlaying()) {
-			ma_result r = ma_engine_start(&g_engine);
-			if (r != MA_SUCCESS) failPlaying(r);
-		}
-		for (int quietSeconds = 0; deviceOpen();) {
-			ma_sleep(1000);
-			quietSeconds = ma_atomic_exchange_32(&g_played, 0) || anyPlaying() ? 0 : quietSeconds + 1;
-			if (quietSeconds < DEVICE_IDLE_SECONDS) continue;
+		while (deviceWanted()) {
+			ma_result r = openDevice();
+			ma_atomic_exchange_i32(&g_deviceError, r);
+			if (r != MA_SUCCESS) {
+				ma_sleep(1000);
+				continue;
+			}
+			watchDevice();
 			ma_atomic_exchange_32(&g_deviceClosing, 1);
-			if (!anyPlaying()) ma_engine_stop(&g_engine);
+			ma_device_uninit(&g_device);
 			ma_atomic_exchange_32(&g_deviceClosing, 0);
 		}
+		ma_atomic_exchange_i32(&g_deviceError, MA_SUCCESS);
 	}
 	return (ma_thread_result)0;
+}
+
+// The phones hold every sound where it is while the app is not in front.
+void ionAudioHold(int held) {
+	ma_atomic_exchange_32(&g_held, held != 0);
+	if (!held && g_engineUp) ma_event_signal(&g_deviceWake);
 }
 #endif
 
@@ -136,9 +189,12 @@ static int engineUp(void) {
 	if (g_engineUp) return 0;
 	ma_engine_config cfg = ma_engine_config_init();
 #ifndef MA_EMSCRIPTEN
-	cfg.noAutoStart = MA_TRUE;
-	cfg.notificationCallback = deviceNotified;
-	cfg.dataCallback = mixSounds;
+	cfg.noDevice = MA_TRUE;
+	cfg.channels = MIX_CHANNELS;
+	cfg.sampleRate = MIX_RATE;
+#endif
+#ifdef __ANDROID__
+	cfg.pResourceManagerVFS = ionAudioVfs();
 #endif
 	ma_result r = ma_engine_init(&cfg, &g_engine);
 	if (r != MA_SUCCESS) return (int)r;
@@ -149,6 +205,9 @@ static int engineUp(void) {
 #endif
 	if (r != MA_SUCCESS) { ma_engine_uninit(&g_engine); return (int)r; }
 	g_engineUp = 1;
+#ifdef MA_APPLE_MOBILE
+	ionAudioWatchApp();
+#endif
 	return 0;
 }
 
@@ -162,7 +221,7 @@ static ma_uint64 vorbisFrames(const char *path, ma_uint32 rate) {
 	if (!widen(path, wide, PATH_CAP)) return 0;
 	f = _wfopen(wide, L"rb");
 #else
-	f = fopen(path, "rb");
+	f = openFile(path);
 #endif
 	if (!f) return 0;
 	int err = 0;
@@ -187,6 +246,20 @@ static void applyVolume(IonSound *s) {
 	ma_sound_set_volume(&s->snd, s->muted ? 0.0f : s->volume);
 }
 
+// A longer sound is decoded while it plays. A shorter one is decoded once, shared by every sound of the same
+// file, and starts again without waiting for the thread that decodes the long ones.
+#define DECODED_SECONDS 10
+
+static ma_result initSound(IonSound *s, const char *path, ma_uint32 flags) {
+#ifdef _WIN32
+	wchar_t wide[PATH_CAP];
+	if (!widen(path, wide, PATH_CAP)) return MA_INVALID_ARGS;
+	return ma_sound_init_from_file_w(&g_engine, wide, flags, NULL, NULL, &s->snd);
+#else
+	return ma_sound_init_from_file(&g_engine, path, flags, NULL, NULL, &s->snd);
+#endif
+}
+
 int ionAudioSoundLoad(const char *path) {
 	int e = engineUp();
 	if (e) return e;
@@ -195,18 +268,16 @@ int ionAudioSoundLoad(const char *path) {
 	if (id < 0) return ION_AUDIO_E_NO_SLOT;
 	IonSound *s = &g_sounds[id];
 	memset(s, 0, sizeof *s);
-	ma_result r;
-#ifdef _WIN32
-	wchar_t wide[PATH_CAP];
-	if (!widen(path, wide, PATH_CAP)) return ION_AUDIO_E_BAD_ARGS;
-	r = ma_sound_init_from_file_w(&g_engine, wide, MA_SOUND_FLAG_STREAM, NULL, NULL, &s->snd);
-#else
-	r = ma_sound_init_from_file(&g_engine, path, MA_SOUND_FLAG_STREAM, NULL, NULL, &s->snd);
-#endif
+	ma_result r = initSound(s, path, MA_SOUND_FLAG_STREAM);
 	if (r != MA_SUCCESS) return (int)r;
 	ma_sound_get_data_format(&s->snd, NULL, NULL, &s->sampleRate, NULL, 0);
 	ma_sound_get_length_in_pcm_frames(&s->snd, &s->lengthFrames);
 	if (s->lengthFrames == 0) s->lengthFrames = vorbisFrames(path, s->sampleRate);
+	if (s->lengthFrames <= (ma_uint64)s->sampleRate * DECODED_SECONDS) {
+		ma_sound_uninit(&s->snd);
+		r = initSound(s, path, MA_SOUND_FLAG_DECODE);
+		if (r != MA_SUCCESS) return (int)r;
+	}
 	s->volume = 1.0f;
 	ma_sound_set_end_callback(&s->snd, soundEnded, s);
 	ma_mutex_lock(&g_soundsLock);
@@ -228,12 +299,8 @@ int ionAudioSoundUnload(int id) {
 int ionAudioSoundPlay(int id) {
 	IonSound *s = soundAt(id);
 	if (!s) return ION_AUDIO_E_BAD_HANDLE;
-	if (ma_sound_at_end(&s->snd)) ma_sound_seek_to_pcm_frame(&s->snd, 0);
 	ma_atomic_exchange_32(&s->ended, 0);
-	ma_mutex_lock(&g_soundsLock);
-	s->deviceError = 0;
 	ma_result r = ma_sound_start(&s->snd);
-	ma_mutex_unlock(&g_soundsLock);
 #ifndef MA_EMSCRIPTEN
 	ma_atomic_exchange_32(&g_played, 1);
 	ma_event_signal(&g_deviceWake);
@@ -299,9 +366,11 @@ int ionAudioSoundSetRate(int id, double rate) {
 int ionAudioSoundPlaying(int id) {
 	IonSound *s = soundAt(id);
 	if (!s) return ION_AUDIO_E_BAD_HANDLE;
-	ma_mutex_lock(&g_soundsLock);
-	int playing = s->deviceError ? s->deviceError : isPlaying(s);
-	ma_mutex_unlock(&g_soundsLock);
+	int playing = isPlaying(s);
+#ifndef MA_EMSCRIPTEN
+	ma_int32 error = ma_atomic_load_i32(&g_deviceError);
+	if (playing && error != MA_SUCCESS) return error;
+#endif
 	return playing;
 }
 
@@ -420,7 +489,7 @@ static int streamOpen(int capture, int sampleRate, int channels, int bufferFrame
 	cfg.periodSizeInFrames = (ma_uint32)bufferFrames;
 	cfg.dataCallback = capture ? captureCallback : outputCallback;
 	cfg.pUserData = st;
-	r = ma_device_init(NULL, &cfg, &st->dev);
+	r = initDevice(&cfg, &st->dev);
 	if (r != MA_SUCCESS) { ma_pcm_rb_uninit(&st->rb); return (int)r; }
 	if (capture) {
 		r = ma_device_start(&st->dev);
@@ -602,7 +671,7 @@ int ionAudioRecordStart(const char *path, int sampleRate, int channels) {
 	cfg.sampleRate = (ma_uint32)sampleRate;
 	cfg.dataCallback = recordCallback;
 	cfg.pUserData = rec;
-	r = ma_device_init(NULL, &cfg, &rec->dev);
+	r = initDevice(&cfg, &rec->dev);
 	if (r != MA_SUCCESS) { ma_encoder_uninit(&rec->enc); return (int)r; }
 	r = ma_device_start(&rec->dev);
 	if (r != MA_SUCCESS) { ma_device_uninit(&rec->dev); ma_encoder_uninit(&rec->enc); return (int)r; }
