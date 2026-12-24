@@ -13,6 +13,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "audioGraph.h"
 
 #define ION_AUDIO_E_BAD_HANDLE (-1000)
 #define ION_AUDIO_E_NO_SLOT    (-1001)
@@ -93,7 +94,6 @@ static ma_result initDevice(const ma_device_config *cfg, ma_device *dev) {
 void ionAudioWatchApp(void);
 #endif
 
-#define MIX_RATE 48000
 #define MIX_CHANNELS 2
 
 // Chromium's delay (kStreamCloseDelaySeconds): sounds in a row share one opening of the device,
@@ -107,11 +107,15 @@ static ma_int32 g_deviceError;
 static ma_uint32 g_deviceClosing;
 static ma_uint32 g_played;
 static ma_uint32 g_held;
+static const IonAudioGraph *g_graph;
 
 static void mixSounds(ma_device *dev, void *out, const void *in, ma_uint32 frames) {
 	(void)in;
 	if (ma_atomic_load_32(&g_deviceClosing) || ma_atomic_load_32(&g_held)) ma_silence_pcm_frames(out, frames, dev->playback.format, dev->playback.channels);
-	else ma_engine_read_pcm_frames(&g_engine, out, frames, NULL);
+	else {
+		ma_engine_read_pcm_frames(&g_engine, out, frames, NULL);
+		if (g_graph) g_graph->mix(out, frames);
+	}
 }
 
 static int anyPlaying(void) {
@@ -123,14 +127,18 @@ static int anyPlaying(void) {
 }
 
 static int deviceWanted(void) {
-	return !ma_atomic_load_32(&g_held) && anyPlaying();
+	return !ma_atomic_load_32(&g_held) && (anyPlaying() || (g_graph && g_graph->wanted()));
+}
+
+static int timePasses(void) {
+	return !ma_atomic_load_32(&g_held) && g_graph && g_graph->running();
 }
 
 static ma_result openDevice(void) {
 	ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
 	cfg.playback.format = ma_format_f32;
 	cfg.playback.channels = MIX_CHANNELS;
-	cfg.sampleRate = MIX_RATE;
+	cfg.sampleRate = ION_AUDIO_RATE;
 	cfg.dataCallback = mixSounds;
 	cfg.noPreSilencedOutputBuffer = MA_TRUE;
 	cfg.noFixedSizedCallback = MA_TRUE;
@@ -147,7 +155,7 @@ static void watchDevice(void) {
 	int quietSeconds = 0, stoppedLooks = 0;
 	for (;;) {
 		ma_sleep(1000);
-		quietSeconds = ma_atomic_exchange_32(&g_played, 0) || anyPlaying() ? 0 : quietSeconds + 1;
+		quietSeconds = ma_atomic_exchange_32(&g_played, 0) || deviceWanted() ? 0 : quietSeconds + 1;
 		stoppedLooks = ma_device_is_started(&g_device) ? 0 : stoppedLooks + 1;
 		if (stoppedLooks == 2) return;
 		if (quietSeconds < DEVICE_IDLE_SECONDS && !ma_atomic_load_32(&g_held)) continue;
@@ -160,12 +168,19 @@ static void watchDevice(void) {
 static ma_thread_result MA_THREADCALL runDevice(void *unused) {
 	(void)unused;
 	for (;;) {
-		ma_event_wait(&g_deviceWake);
+		if (!timePasses()) ma_event_wait(&g_deviceWake);
+		while (timePasses() && !deviceWanted()) {
+			ma_sleep(10);
+			g_graph->passTime(1);
+		}
 		while (deviceWanted()) {
 			ma_result r = openDevice();
 			ma_atomic_exchange_i32(&g_deviceError, r);
 			if (r != MA_SUCCESS) {
-				ma_sleep(1000);
+				for (int waited = 0; waited < 1000; waited += 10) {
+					ma_sleep(10);
+					if (timePasses()) g_graph->passTime(0);
+				}
 				continue;
 			}
 			watchDevice();
@@ -191,7 +206,7 @@ static int engineUp(void) {
 #ifndef MA_EMSCRIPTEN
 	cfg.noDevice = MA_TRUE;
 	cfg.channels = MIX_CHANNELS;
-	cfg.sampleRate = MIX_RATE;
+	cfg.sampleRate = ION_AUDIO_RATE;
 #endif
 #ifdef __ANDROID__
 	cfg.pResourceManagerVFS = ionAudioVfs();
@@ -210,6 +225,22 @@ static int engineUp(void) {
 #endif
 	return 0;
 }
+
+#ifndef MA_EMSCRIPTEN
+static ma_timer g_clock;
+
+int ionAudioSetGraph(const IonAudioGraph *graph) {
+	int e = engineUp();
+	if (e) return e;
+	ma_timer_init(&g_clock);
+	g_graph = graph;
+	return 0;
+}
+
+void ionAudioWake(void) { ma_event_signal(&g_deviceWake); }
+int ionAudioHeld(void) { return (int)ma_atomic_load_32(&g_held); }
+double ionAudioClock(void) { return ma_timer_get_time_in_seconds(&g_clock); }
+#endif
 
 // miniaudio reads files through its resource manager, where its Vorbis decoder runs in push
 // mode and reports length 0; stb_vorbis reads the length from the file itself. The count is

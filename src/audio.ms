@@ -85,17 +85,17 @@ export struct PcmStream {
 	channels: int32;
 }
 
-function failed(api: string, code: int32): string {
+export function audioError(api: string, code: int32): string {
 	return api + ": " + (ionAudioErrorName(code) as string);
 }
 
 function done(api: string, code: int32): Result<void, string> {
-	if (code < 0) { return Result.err(failed(api, code)); }
+	if (code < 0) { return Result.err(audioError(api, code)); }
 	return Result.ok(null);
 }
 
 function idOr(api: string, code: int32): Result<int32, string> {
-	if (code < 0) { return Result.err(failed(api, code)); }
+	if (code < 0) { return Result.err(audioError(api, code)); }
 	return Result.ok(code);
 }
 
@@ -126,7 +126,7 @@ export function setSoundRate(id: int32, rate: number): Result<void, string> { re
 // `finished` is true once after the sound reaches its end, then false until it ends again.
 export function soundStatus(id: int32): Result<SoundStatus, string> {
 	const playing = ionAudioSoundPlaying(id);
-	if (playing < 0) { return Result.err(failed("soundStatus", playing)); }
+	if (playing < 0) { return Result.err(audioError("soundStatus", playing)); }
 	return Result.ok({
 		playing: playing === 1,
 		positionMs: ionAudioSoundPositionMs(id),
@@ -209,7 +209,7 @@ export function closeRecording(id: int32): Result<void, string> { return done("c
 
 export function recordingStatus(id: int32): Result<RecordingStatus, string> {
 	const recording = ionAudioRecordRecording(id);
-	if (recording < 0) { return Result.err(failed("recordingStatus", recording)); }
+	if (recording < 0) { return Result.err(audioError("recordingStatus", recording)); }
 	return Result.ok({
 		recording: recording === 1,
 		durationMs: ionAudioRecordDurationMs(id),
