@@ -1,11 +1,12 @@
 // macOS check of createCursor / setImageCursor: a 32 x 38 RGBA image becomes the content's cursor
-// at 32 x 38 points with its hotspot and pixels intact, setCursor goes back to a shape, and bad
+// at 32 x 38 points with its hotspot and pixels intact, setCursor goes back to a shape (each of
+// the hands and the refusal is the NSCursor the content registers), and bad
 // input is refused by name. Whether the pointer shows it on screen is reported (INFO), not
 // checked: a person sees it with IMAGE_CURSOR_PERSON=1, which keeps the window open 15 s.
 
 import {
 	createWindow, defaultOptions, closeWindow, runLoop, windowRoot, createCursor, setImageCursor, setCursor,
-	CursorArrow, ImageCursor, Window,
+	CursorArrow, CursorGrab, CursorGrabbing, CursorNotAllowed, ImageCursor, Window,
 } from "../src/index";
 import { env, exit } from "std/process";
 
@@ -15,6 +16,7 @@ when (macos) {
 @include("./imageCursorMacos.h");
 
 extern function icDescribe(root: Ptr<void>, px: int32, py: int32): cstring;
+extern function icShape(root: Ptr<void>): cstring;
 extern function icCurrentIsImage(root: Ptr<void>): int32;
 
 const W: int32 = 32 as int32;
@@ -54,6 +56,12 @@ function refused(what: string, made: Result<ImageCursor, string>, needle: string
 	check(`${what} is refused (${made.ok ? "made" : made.error})`, !made.ok && made.error.includes(needle));
 }
 
+function shows(cursor: int32, want: string): void {
+	setCursor(win, cursor);
+	const got = icShape(root) as string;
+	check(`setCursor(${cursor}) registers ${want} (${got})`, got === want);
+}
+
 setTimeout((): void => {
 	refused("a short buffer", createCursor([0 as uint8, 0 as uint8, 0 as uint8, 0 as uint8], W, H, 0 as int32, 0 as int32), "bytes");
 	refused("a hotspot outside the image", createCursor(image(), W, H, W, 0 as int32), "hotspot");
@@ -74,6 +82,10 @@ setTimeout((): void => {
 	const done = (): void => {
 		setCursor(win, CursorArrow);
 		check(`setCursor goes back to a shape (${icDescribe(root, 0 as int32, 0 as int32) as string})`, (icDescribe(root, 0 as int32, 0 as int32) as string) === "none");
+		shows(CursorArrow, "arrow");
+		shows(CursorGrab, "openHand");
+		shows(CursorGrabbing, "closedHand");
+		shows(CursorNotAllowed, "operationNotAllowed");
 		console.log(`imageCursorMacos: done, ${failures} failed`);
 		closeWindow(win);
 	};

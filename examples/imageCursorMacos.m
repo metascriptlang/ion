@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import <objc/runtime.h>
 #include "imageCursorMacos.h"
 
 static NSView *contentHost(NSView *v) {
@@ -28,6 +29,25 @@ const char *icDescribe(void *root, int px, int py) {
         c.image.size.width, c.image.size.height, (long)rep.pixelsWide, (long)rep.pixelsHigh,
         c.hotSpot.x, c.hotSpot.y, px, py, (unsigned long)p[0], (unsigned long)p[1], (unsigned long)p[2], (unsigned long)p[3]];
     return s_described.UTF8String;
+}
+
+static NSCursor *s_registered = nil;
+
+static void recordCursorRect(id self, SEL _cmd, NSRect rect, NSCursor *cursor) {
+    (void)self; (void)_cmd; (void)rect;
+    s_registered = cursor;
+}
+
+const char *icShape(void *root) {
+    NSView *h = contentHost((__bridge NSView *)root);
+    s_registered = nil;
+    class_replaceMethod(h.class, @selector(addCursorRect:cursor:), (IMP)recordCursorRect, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}@");
+    [h resetCursorRects];
+    if (s_registered == NSCursor.arrowCursor) return "arrow";
+    if (s_registered == NSCursor.openHandCursor) return "openHand";
+    if (s_registered == NSCursor.closedHandCursor) return "closedHand";
+    if (s_registered == NSCursor.operationNotAllowedCursor) return "operationNotAllowed";
+    return "other";
 }
 
 int icCurrentIsImage(void *root) {
