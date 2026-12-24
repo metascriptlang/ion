@@ -708,6 +708,45 @@ int         ionAudioRecordRecording(int id);
 double      ionAudioRecordDurationMs(int id);
 const char *ionAudioRecordPath(int id);
 
+// ---- Web Audio (common/webAudio.c; web/webAudio.c in a browser) --------------
+// Handles are pointers here and numbers in a browser. A context is dropped after the handles of its nodes; a
+// node let go plays to its end. Times are seconds of the context's clock.
+
+void  *ionWebContext(void);                                 // plays on the default output; NULL when it cannot, and why:
+int    ionWebContextError(void);
+void  *ionWebOffline(int channels, int length, double rate);
+void   ionWebRender(void *context, void *samples, int until);   // an offline context's frames up to `until`
+void   ionWebContextDrop(void *context);
+double ionWebTime(void *context);
+double ionWebRate(void *context);
+int    ionWebState(void *context);                          // 0 suspended, 1 running, 2 closed, 3 interrupted
+void   ionWebSetState(void *context, int state);
+void  *ionWebDestination(void *context);
+void  *ionWebListener(void *context);
+
+void  *ionWebSamples(int channels, int frames, double rate);   // silence; NULL without memory
+void  *ionWebEncoded(const uint8_t *bytes, int size, double rate);
+void  *ionWebDecode(void *encoded);                         // samples, or NULL for bytes no decoder takes
+void   ionWebSamplesDrop(void *samples);
+int    ionWebSamplesChannels(void *samples);
+int    ionWebSamplesFrames(void *samples);
+double ionWebSamplesRate(void *samples);
+void   ionWebSamplesRead(void *samples, int channel, float *data);
+void   ionWebSamplesWrite(void *samples, int channel, const float *data);
+
+void  *ionWebNode(void *context, int kind);                 // 2 buffer source, 3 gain, 4 panner, 5 stereo panner
+void   ionWebNodeDrop(void *node);
+int    ionWebConnect(void *from, void *to);                 // 0 when they are of two contexts
+int    ionWebDisconnect(void *from, void *to);              // from all when `to` is NULL; 0 when not connected
+void   ionWebField(void *node, int field, double value);
+void   ionWebParam(void *node, int param, int kind, double value, double time, double constant);   // 0 set, 1 linear, 2 exponential, 3 target, 4 cancel
+void   ionWebParamSet(void *node, int param, double value);
+double ionWebParamValue(void *node, int param);
+void   ionWebSourceSamples(void *node, void *samples);
+void   ionWebSourceStart(void *node, double when, double offset, double duration);   // to the end when `duration` is negative
+void   ionWebSourceStop(void *node, double when);
+int    ionWebSourceEnded(void *node);
+
 // ---- Media device permission (platform/*/security/mediaAccess.*) -----------
 // ionMediaRequest blocks until the user answers: call it from a spawn, never the loop thread.
 // A return is ION_MEDIA_GRANTED | DENIED | UNDETERMINED, OR-ed with ION_MEDIA_CAN_ASK, or negative.
