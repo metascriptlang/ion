@@ -746,12 +746,30 @@ void   ionWebSourceSamples(void *node, void *samples);
 void   ionWebSourceStart(void *node, double when, double offset, double duration);   // to the end when `duration` is negative
 void   ionWebSourceStop(void *node, double when);
 int    ionWebSourceEnded(void *node);
+
+void  *ionWebMedia(const uint8_t *bytes, int size);         // a file to be decoded while it plays, from a copy of its bytes; NULL without a thread for it
+int    ionWebMediaOpen(void *media);                        // 0 or a miniaudio error; once, on any thread
+int    ionWebMediaError(void *media);                       // what it gave
+void   ionWebMediaDrop(void *media);
+void  *ionWebMediaNode(void *context, void *media);         // the one node it is heard through
+void   ionWebMediaClose(void *media, void *node);           // stops it for good and lets its file go
+void   ionWebMediaPause(void *media);
+void   ionWebMediaPlay(void *media);
+int    ionWebMediaState(void *media);                       // 0 paused, 1 playing, 2 ended
+void   ionWebMediaLoop(void *media, int loop);
+void   ionWebMediaSeek(void *media, double seconds);
+double ionWebMediaTime(void *media);
+double ionWebMediaDuration(void *media);                    // NaN until it is open
 // In a browser only, where these are promises: each gives a number to ask ionWebPageGiven with, which says 0
 // while it waits, -1 when it was refused, else the samples or 1.
 int    ionWebPageChange(void *context, int kind, double when);   // 0 suspend, 1 resume, 2 close, 3 suspend at `when`
 int    ionWebPageDecode(void *context, const uint8_t *bytes, int size);
 int    ionWebPageRender(void *context);
 int    ionWebPageGiven(int promise);
+void  *ionWebPageMedia(const char *url);
+int    ionWebPageMediaPlay(void *media);
+const char *ionWebPageMediaError(void *media);              // "" while there is none
+const char *ionWebPageRefusal(void);                        // why ionWebPageGiven said -1
 
 // ---- Media device permission (platform/*/security/mediaAccess.*) -----------
 // ionMediaRequest blocks until the user answers: call it from a spawn, never the loop thread.

@@ -20,5 +20,7 @@ int  ionAudioSetGraph(const IonAudioGraph *graph);
 void ionAudioWake(void);
 int  ionAudioHeld(void);
 double ionAudioClock(void);   // seconds, from ionAudioSetGraph on
+int  ionAudioThread(void (*run)(void));   // one that never ends; 0 or a miniaudio error
+void ionAudioSleep(int ms);
 
 #endif

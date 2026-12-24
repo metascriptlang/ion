@@ -243,6 +243,17 @@ int ionAudioSetGraph(const IonAudioGraph *graph) {
 void ionAudioWake(void) { ma_event_signal(&g_deviceWake); }
 int ionAudioHeld(void) { return (int)ma_atomic_load_32(&g_held); }
 double ionAudioClock(void) { return ma_timer_get_time_in_seconds(&g_clock); }
+void ionAudioSleep(int ms) { ma_sleep((ma_uint32)ms); }
+
+static ma_thread_result MA_THREADCALL runForever(void *run) {
+	((void (*)(void))run)();
+	return (ma_thread_result)0;
+}
+
+int ionAudioThread(void (*run)(void)) {
+	static ma_thread thread;
+	return (int)ma_thread_create(&thread, ma_thread_priority_default, 0, runForever, (void *)run, NULL);
+}
 #endif
 
 // miniaudio reads files through its resource manager, where its Vorbis decoder runs in push

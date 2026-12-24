@@ -6,19 +6,20 @@
 // is done with goes to the context's trash, which the control thread empties.
 
 #include "audioGraph.h"
-#include "../../../vendor/miniaudio/miniaudio.h"
+#include "webAudioMedia.h"
+#include "../bridge.h"
 #include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define QUANTUM 128
+#define QUANTUM ION_WEB_QUANTUM
 #define PI 3.14159265358979323846
 // Chromium's SilentSinkSuspender: how long a running context keeps the device open in silence.
 #define SILENT_FRAMES (30 * ION_AUDIO_RATE)
 
-enum { DESTINATION, LISTENER, SOURCE, GAIN, PANNER, STEREO_PANNER };
+enum { DESTINATION, LISTENER, SOURCE, GAIN, PANNER, STEREO_PANNER, MEDIA };
 enum { SUSPENDED, RUNNING, CLOSED, INTERRUPTED };
 enum { SET_VALUE, LINEAR_RAMP, EXPONENTIAL_RAMP, SET_TARGET, CANCEL };
 enum { LINEAR, INVERSE, EXPONENTIAL };
@@ -88,6 +89,7 @@ struct Node {
 	int inChannels, outChannels;
 	float in[2][QUANTUM], out[2][QUANTUM];
 	Samples *samples;
+	Media *media;
 	int scheduled, begun, entered;
 	double start, stop, offset, duration, at, elapsed;
 	atomic_int ended;
@@ -106,6 +108,7 @@ typedef struct Message {
 	Edge *edge;
 	Event *event;
 	Samples *samples;
+	Media *media;
 	int index;
 	double a, b, c;
 } Message;
@@ -199,14 +202,8 @@ void *ionWebEncoded(const uint8_t *bytes, int size, double rate) {
 }
 
 static Samples *decode(const uint8_t *bytes, int size, double rate) {
-	ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, (ma_uint32)rate);
 	ma_decoder dec;
-	if (ma_decoder_init_memory(bytes, (size_t)size, &cfg, &dec) != MA_SUCCESS) return NULL;
-	if (dec.outputChannels > 2) {
-		ma_decoder_uninit(&dec);
-		cfg.channels = 2;
-		if (ma_decoder_init_memory(bytes, (size_t)size, &cfg, &dec) != MA_SUCCESS) return NULL;
-	}
+	if (ionMediaDecoder(bytes, size, rate, &dec) != 0) return NULL;
 	int channels = (int)dec.outputChannels;
 	size_t cap = (size_t)rate, frames = 0;
 	float *all = malloc(cap * (size_t)channels * sizeof(float));
@@ -537,6 +534,11 @@ static void renderSource(Context *ctx, Node *n) {
 	if (first + QUANTUM >= n->stop || n->elapsed >= duration || (!looping && (step > 0 ? n->at >= s->frames : step < 0 && n->at < 0))) finish(n);
 }
 
+static void renderMedia(Context *ctx, Node *n) {
+	n->outChannels = n->media ? ionMediaRender(n->media, n->out, ctx->length > 0) : 0;
+	n->scheduled = n->media && ionMediaPlaying(n->media);
+}
+
 static void renderDestination(Context *ctx, Node *n) {
 	if (n->inChannels == 0) memset(ctx->block, 0, sizeof ctx->block);
 	else if (n->inChannels == 1) for (int c = 0; c < ctx->channels; c++) memcpy(ctx->block[c], n->in[0], sizeof n->in[0]);
@@ -621,6 +623,7 @@ static void renderBlock(Context *ctx) {
 		n->outChannels = 0;
 		if (!n->muted) switch (n->kind) {
 		case SOURCE: renderSource(ctx, n); break;
+		case MEDIA: renderMedia(ctx, n); break;
 		case GAIN: renderGain(n); break;
 		case PANNER: renderPanner(ctx, n); break;
 		case STEREO_PANNER: renderStereoPanner(n); break;
@@ -641,6 +644,7 @@ static void renderBlock(Context *ctx) {
 static void dropMessage(Item *item) {
 	Message *m = (Message *)item;
 	ionWebSamplesDrop(m->samples);
+	if (m->media) ionMediaRelease(m->media);
 	free(m);
 }
 
@@ -706,6 +710,13 @@ static void runSamples(Context *ctx, Message *m) {
 	m->samples = before;
 }
 
+static void runMedia(Context *ctx, Message *m) {
+	(void)ctx;
+	Media *before = m->node->media;
+	m->node->media = m->media;
+	m->media = before;
+}
+
 static void runStart(Context *ctx, Message *m) {
 	Node *n = m->node;
 	n->start = fmax(m->a, (double)atomic_load(&ctx->frame));
@@ -731,6 +742,7 @@ static double toFrames(const Context *ctx, double seconds) {
 static void dropNode(Item *item) {
 	Node *n = (Node *)item;
 	ionWebSamplesDrop(n->samples);
+	if (n->media) ionMediaRelease(n->media);
 	free(n->to);
 	free(n);
 }
@@ -937,9 +949,9 @@ void ionWebContextDrop(void *context) {
 
 void *ionWebNode(void *context, int kind) {
 	Context *ctx = context;
-	Node *n = makeNode(ctx, kind, kind == PANNER ? 6 : kind == SOURCE ? 2 : 1);
+	Node *n = makeNode(ctx, kind, kind == PANNER ? 6 : kind == SOURCE ? 2 : kind == MEDIA ? 0 : 1);
 	if (kind == PANNER) for (int i = 0; i < 6; i++) initParam(&n->params[i], i == 3 ? 1 : 0, MOST);
-	else initParam(&n->params[0], kind == STEREO_PANNER ? 0 : 1, kind == STEREO_PANNER ? 1 : MOST);
+	else if (kind != MEDIA) initParam(&n->params[0], kind == STEREO_PANNER ? 0 : 1, kind == STEREO_PANNER ? 1 : MOST);
 	if (kind == SOURCE) initParam(&n->params[1], 0, MOST);
 	return n;
 }
@@ -1026,6 +1038,24 @@ void ionWebSourceSamples(void *node, void *samples) {
 	Message *m = message(node, runSamples);
 	m->samples = hold(samples);
 	send(m->node->ctx, m);
+}
+
+static void setMedia(Node *node, Media *media) {
+	Message *m = message(node, runMedia);
+	m->media = media;
+	if (media) ionMediaHold(media);
+	send(node->ctx, m);
+}
+
+void *ionWebMediaNode(void *context, void *media) {
+	Node *n = ionWebNode(context, MEDIA);
+	setMedia(n, media);
+	return n;
+}
+
+void ionWebMediaClose(void *media, void *node) {
+	ionWebMediaPause(media);
+	if (node) setMedia(node, NULL);
 }
 
 // A negative duration plays to the end.

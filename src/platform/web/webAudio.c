@@ -38,7 +38,7 @@ EM_JS(void, webWrite, (int s, int channel, const float *from), {
 });
 
 // What a promise gives, asked for until it is there: 0 while it waits, -1 when it was refused.
-EM_JS(int, webPromised, (int p), { return Module.ionWeb.get(p).given; });
+EM_JS(int, webPromised, (int p), { const job = Module.ionWeb.get(p); if (job.given === -1) Module.ionWeb.why = job.why; return job.given; });
 EM_JS(int, webDecode, (int c, const uint8_t *from, int size), {
 	const web = Module.ionWeb, job = { given: 0 };
 	web.get(c).decodeAudioData(HEAPU8.slice(from, from + size).buffer).then((s) => { job.given = web.keep(s); }, () => { job.given = -1; });
@@ -100,6 +100,34 @@ EM_JS(void, webStart, (int node, double when, double offset, double duration), {
 EM_JS(void, webStop, (int node, double when), { Module.ionWeb.get(node).stop(when); });
 EM_JS(int, webEnded, (int node), { return Module.ionWeb.get(node).ionEnded ? 1 : 0; });
 
+EM_JS(int, webMedia, (const char *url, const uint8_t *from, int size), {
+	const e = new Audio();
+	e.crossOrigin = 'anonymous';
+	if (!url) e.ionUrl = URL.createObjectURL(new Blob([HEAPU8.slice(from, from + size)]));
+	e.src = url ? UTF8ToString(url) : e.ionUrl;
+	return Module.ionWeb.keep(e);
+});
+EM_JS(int, webMediaNode, (int c, int e), { return Module.ionWeb.keep(Module.ionWeb.get(c).createMediaElementSource(Module.ionWeb.get(e))); });
+EM_JS(void, webMediaClose, (int h), {
+	const e = Module.ionWeb.get(h);
+	e.pause();
+	e.removeAttribute('src');
+	e.load();
+	if (e.ionUrl) URL.revokeObjectURL(e.ionUrl);
+});
+EM_JS(int, webMediaPlay, (int e), {
+	const web = Module.ionWeb, job = { given: 0 };
+	web.get(e).play().then(() => { job.given = 1; }, (why) => { job.given = -1; job.why = String(why); });
+	return web.keep(job);
+});
+EM_JS(void, webMediaPause, (int e), { Module.ionWeb.get(e).pause(); });
+EM_JS(int, webMediaState, (int h), { const e = Module.ionWeb.get(h); return e.ended ? 2 : e.paused ? 0 : 1; });
+EM_JS(void, webMediaLoop, (int e, int loop), { Module.ionWeb.get(e).loop = loop !== 0; });
+EM_JS(void, webMediaSeek, (int e, double seconds), { Module.ionWeb.get(e).currentTime = seconds; });
+EM_JS(double, webMediaTime, (int e), { return Module.ionWeb.get(e).currentTime; });
+EM_JS(double, webMediaDuration, (int e), { return Module.ionWeb.get(e).duration; });
+EM_JS(void, webWhy, (int e, char *to, int size), { stringToUTF8((e ? Module.ionWeb.get(e).error?.message : Module.ionWeb.why) ?? '', to, size); });
+
 #define H(p) ((int)(intptr_t)(p))
 #define P(h) ((void *)(intptr_t)(h))
 
@@ -142,3 +170,20 @@ int    ionWebPageGiven(int promise) {
 	if (given) webDrop(promise);
 	return given;
 }
+
+void  *ionWebMedia(const uint8_t *bytes, int size) { start(); return P(webMedia(NULL, bytes, size)); }
+void  *ionWebPageMedia(const char *url) { start(); return P(webMedia(url, NULL, 0)); }
+void   ionWebMediaDrop(void *media) { webDrop(H(media)); }
+void  *ionWebMediaNode(void *context, void *media) { return P(webMediaNode(H(context), H(media))); }
+void   ionWebMediaClose(void *media, void *node) { (void)node; webMediaClose(H(media)); }
+int    ionWebPageMediaPlay(void *media) { return webMediaPlay(H(media)); }
+void   ionWebMediaPause(void *media) { webMediaPause(H(media)); }
+int    ionWebMediaState(void *media) { return webMediaState(H(media)); }
+void   ionWebMediaLoop(void *media, int loop) { webMediaLoop(H(media), loop); }
+void   ionWebMediaSeek(void *media, double seconds) { webMediaSeek(H(media), seconds); }
+double ionWebMediaTime(void *media) { return webMediaTime(H(media)); }
+double ionWebMediaDuration(void *media) { return webMediaDuration(H(media)); }
+
+static char g_why[256];
+const char *ionWebPageMediaError(void *media) { webWhy(H(media), g_why, sizeof g_why); return g_why; }
+const char *ionWebPageRefusal(void) { webWhy(0, g_why, sizeof g_why); return g_why; }

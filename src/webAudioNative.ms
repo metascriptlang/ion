@@ -61,6 +61,23 @@ when (js) {
 	export extern function ionWebSourceStop(node: WebNode, when: number): void from "#.stop(#)";
 	export extern function ionWebSourceEnded(node: WebNode): int32 from "(#.ionEnded ? 1 : 0)";
 
+	export extern class WebMedia {}
+	export extern function openMedia(source: ArrayBuffer | string): WebMedia
+		from "((s) => { const e = new Audio(); e.crossOrigin = 'anonymous'; if (typeof s !== 'string') s = e.ionUrl = URL.createObjectURL(new Blob([s])); e.src = s; return e; })(#)";
+	export function dropMedia(media: WebMedia): void {}
+	export extern function mediaError(media: WebMedia): string from "(#.error?.message ?? '')";
+	export extern function playMedia(media: WebMedia): Promise<void> from "#.play()";
+	export extern function ionWebMediaNode(context: WebContext, media: WebMedia): WebNode from "#.createMediaElementSource(#)";
+	extern function pageMediaClose(media: WebMedia): void
+		from "((e) => { e.pause(); e.removeAttribute('src'); e.load(); if (e.ionUrl) URL.revokeObjectURL(e.ionUrl); })(#)";
+	export function ionWebMediaClose(media: WebMedia, node: WebNode | null): void { pageMediaClose(media); }
+	export extern function ionWebMediaPause(media: WebMedia): void from "#.pause()";
+	export extern function ionWebMediaState(media: WebMedia): int32 from "((e) => e.ended ? 2 : e.paused ? 0 : 1)(#)";
+	export extern function ionWebMediaLoop(media: WebMedia, loop: int32): void from "((e, l) => { e.loop = l !== 0; })(#, #)";
+	export extern function ionWebMediaSeek(media: WebMedia, seconds: number): void from "((e, s) => { e.currentTime = s; })(#, #)";
+	export extern function ionWebMediaTime(media: WebMedia): number from "#.currentTime";
+	export extern function ionWebMediaDuration(media: WebMedia): number from "#.duration";
+
 	export extern function changeState(context: WebContext, state: int32): Promise<void>
 		from "((c, s) => s === 0 ? c.suspend() : s === 1 ? c.resume() : c.close())(#, #)";
 	export extern function decodeSamples(context: WebContext, bytes: ArrayBuffer): Promise<WebSamples | null>
@@ -79,11 +96,13 @@ when (js) {
 	import {
 		ionWebContext, ionWebRate, ionWebContextDrop, ionWebNodeDrop,
 		ionWebSamples, ionWebSamplesDrop, ionWebSamplesFrames, ionWebSamplesRate, ionWebSamplesRead, ionWebSamplesWrite,
+		ionWebMedia, ionWebMediaDrop,
 	} from "./platform/bridge.h";
 
 	export type WebContext = Ptr<void>;
 	export type WebNode = Ptr<void>;
 	export type WebSamples = Ptr<void>;
+	export type WebMedia = Ptr<void>;
 
 	export function openContext(): WebContext {
 		const context = ionWebContext();
@@ -93,6 +112,13 @@ when (js) {
 	export function dropContext(context: WebContext): void { ionWebContextDrop(context); }
 	export function dropNode(node: WebNode): void { ionWebNodeDrop(node); }
 	export function dropSamples(samples: WebSamples): void { ionWebSamplesDrop(samples); }
+	export function dropMedia(media: WebMedia): void { ionWebMediaDrop(media); }
+
+	function mediaOf(bytes: ArrayBuffer): WebMedia | null {
+		if (bytes.byteLength === 0) throw new Error("AudioElement: the file is empty");
+		const octets: Span<uint8> = new Uint8Array(bytes);
+		return ionWebMedia(octets[0], octets.length as int32);
+	}
 
 	function floats(data: Span<float32>): Ptr<float32> { return (data as Ptr<void>) as Ptr<float32>; }
 
@@ -116,11 +142,16 @@ when (js) {
 		ionWebSamples, ionWebSamplesChannels, ionWebSamplesFrames, ionWebSamplesRate,
 		ionWebNode, ionWebConnect, ionWebDisconnect, ionWebField, ionWebParam, ionWebParamSet, ionWebParamValue,
 		ionWebSourceSamples, ionWebSourceStart, ionWebSourceStop, ionWebSourceEnded,
+		ionWebMediaNode, ionWebMediaClose, ionWebMediaPause, ionWebMediaState, ionWebMediaLoop, ionWebMediaSeek,
+		ionWebMediaTime, ionWebMediaDuration,
 	} from "./platform/bridge.h";
 
 	when (emcc) {
 		@compile("./platform/web/webAudio.c");
-		import { ionWebPageChange, ionWebPageDecode, ionWebPageRender, ionWebPageGiven } from "./platform/bridge.h";
+		import {
+			ionWebPageChange, ionWebPageDecode, ionWebPageRender, ionWebPageGiven,
+			ionWebPageMedia, ionWebPageMediaPlay, ionWebPageMediaError, ionWebPageRefusal,
+		} from "./platform/bridge.h";
 
 		function noContext(): string { return "AudioContext: this page has no Web Audio"; }
 
@@ -146,6 +177,16 @@ when (js) {
 		export async function changeState(context: WebContext, state: int32): Promise<void> {
 			if (await given(ionWebPageChange(context, state, 0)) < 0) throw new Error("AudioContext: the page refused it");
 		}
+
+		export function openMedia(source: ArrayBuffer | string): WebMedia {
+			const media = typeof source === "string" ? ionWebPageMedia(source) : mediaOf(source);
+			if (media === null) throw new Error("AudioElement: the page has none");
+			return media;
+		}
+		export function mediaError(media: WebMedia): string { return ionWebPageMediaError(media) as string; }
+		export async function playMedia(media: WebMedia): Promise<void> {
+			if (await given(ionWebPageMediaPlay(media)) < 0) throw new Error(ionWebPageRefusal() as string);
+		}
 		export class OfflineRun {
 			private readonly context: WebContext;
 			constructor(context: WebContext, channels: int32, length: int32) { this.context = context; }
@@ -157,11 +198,38 @@ when (js) {
 		}
 	} else {
 		@compile("./platform/common/webAudio.c");
+		@compile("./platform/common/webAudioMedia.c");
 		import "./audio";
 		import { audioError } from "./audio";
-		import { ionWebContextError, ionWebRender, ionWebSetState, ionWebEncoded, ionWebDecode } from "./platform/bridge.h";
+		import {
+			ionWebContextError, ionWebRender, ionWebSetState, ionWebEncoded, ionWebDecode,
+			ionWebMediaOpen, ionWebMediaError, ionWebMediaPlay,
+		} from "./platform/bridge.h";
 
 		function noContext(): string { return audioError("AudioContext", ionWebContextError()); }
+
+		export function openMedia(source: ArrayBuffer | string): WebMedia {
+			if (typeof source === "string") throw new Error(`AudioElement: only a page plays from an address; give it the bytes of ${source}`);
+			const media = mediaOf(source);
+			if (media === null) throw new Error("AudioElement: no thread to decode it on");
+			openFile(media as uint64);
+			return media;
+		}
+		async function openFile(media: uint64): Promise<void> {
+			await spawn((): int32 => ionWebMediaOpen(media as Ptr<void>));
+		}
+		export function mediaError(media: WebMedia): string {
+			return ionWebMediaError(media) === 0 ? "" : "AudioElement: no decoder takes this file";
+		}
+		export async function playMedia(media: WebMedia): Promise<void> {
+			ionWebMediaPlay(media);
+			do await sleepAsync(2); while (Number.isNaN(ionWebMediaDuration(media)) && ionWebMediaError(media) === 0);
+			if (ionWebMediaError(media) !== 0) {
+				ionWebMediaPause(media);
+				throw new Error(mediaError(media));
+			}
+			if (ionWebMediaState(media) === 0) throw new Error("play: pause() came before it started");
+		}
 
 		function encodedOf(context: WebContext, bytes: ArrayBuffer): uint64 {
 			const octets: Span<uint8> = new Uint8Array(bytes);

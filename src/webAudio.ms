@@ -11,6 +11,11 @@
 //   shot.connect(effects);
 //   shot.start();
 //
+//   const music = new AudioElement(file);      // decoded while it plays, for a long one
+//   music.loop = true;
+//   audio.createMediaElementSource(music).connect(audio.destination);
+//   await music.play();
+//
 // In a browser these are the page's own nodes, so the page starts the sound at the first tap. Elsewhere Ion
 // mixes them on the device `loadSound` uses, in mono or stereo. It needs no window: a Void app imports this
 // file alone. What the standard has and this does not is in TODO.md.
@@ -21,6 +26,8 @@ import {
 	ionWebSamples, ionWebSamplesChannels, ionWebSamplesFrames, ionWebSamplesRate, dropSamples, channelData, withChannels,
 	ionWebNode, ionWebConnect, ionWebDisconnect, dropNode, ionWebField, ionWebParam, ionWebParamSet, ionWebParamValue,
 	ionWebSourceSamples, ionWebSourceStart, ionWebSourceStop, ionWebSourceEnded,
+	WebMedia, openMedia, dropMedia, mediaError, playMedia, ionWebMediaNode, ionWebMediaClose, ionWebMediaPause,
+	ionWebMediaState, ionWebMediaLoop, ionWebMediaSeek, ionWebMediaTime, ionWebMediaDuration,
 	changeState, decodeSamples, OfflineRun,
 } from "./webAudioNative";
 
@@ -93,6 +100,12 @@ class SamplesHold {
 	constructor(samples: WebSamples) { this.samples = samples; }
 }
 function onDestroy(this held: SamplesHold): void { dropSamples(held.samples); }
+
+class MediaHold {
+	readonly media: WebMedia;
+	constructor(media: WebMedia) { this.media = media; }
+}
+function onDestroy(this held: MediaHold): void { dropMedia(held.media); }
 
 // ---- buffers ------------------------------------------------------------------
 
@@ -222,22 +235,28 @@ export class StereoPannerNode extends AudioNode {
 	}
 }
 
-// Sources started with an `onended` to call, asked once a tick while there are any.
-let _awaited: AudioBufferSourceNode[] = [];
+type Playing = AudioBufferSourceNode | AudioElement;
+
+// Playing with an `onended` to call, asked once a tick while there are any.
+let _awaited: Playing[] = [];
 let _asking: number = 0;
 
-function awaitEnd(source: AudioBufferSourceNode): void {
+function awaitEnd(source: Playing): void {
 	if (_awaited.includes(source)) return;
 	_awaited.push(source);
 	if (_awaited.length === 1) _asking = setInterval(askEnded, 16);
 }
 
 function askEnded(): void {
-	const ended = _awaited.filter((source: AudioBufferSourceNode): boolean => source.hasEnded());
-	if (ended.length === 0) return;
-	_awaited = _awaited.filter((source: AudioBufferSourceNode): boolean => !ended.includes(source));
-	if (_awaited.length === 0) clearInterval(_asking);
+	const ended = _awaited.filter((source: Playing): boolean => source.hasEnded());
+	for (const source of ended) awaitNoMore(source);
 	for (const source of ended) source.tellEnded();
+}
+
+function awaitNoMore(source: Playing): void {
+	if (!_awaited.includes(source)) return;
+	_awaited = _awaited.filter((other: Playing): boolean => other !== source);
+	if (_awaited.length === 0) clearInterval(_asking);
 }
 
 export class AudioBufferSourceNode extends AudioNode {
@@ -309,6 +328,96 @@ export class AudioBufferSourceNode extends AudioNode {
 	stop(when: number = 0): void {
 		if (!this.started) throw new Error("stop: the source has not been started");
 		ionWebSourceStop(this.held.node, notNegative("stop", when));
+	}
+}
+
+// The page's HTMLAudioElement, or as much of it as music needs: a file decoded while it plays, from its bytes,
+// or from an address in a browser. It is heard through `createMediaElementSource`, as loud as the gains after it.
+//
+// Its loop has no gap, except in a browser, where the page starts its element over: Chrome 159 leaves 5 to 9 ms
+// of silence there. An AudioBufferSourceNode loops without one everywhere, with the whole sound in memory.
+export class AudioElement {
+	private held: MediaHold | null;
+	private node: NodeHold | null = null;
+	private _onended: (() => void) | null = null;
+	private _loop: boolean = false;
+
+	constructor(source: ArrayBuffer | string) { this.held = new MediaHold(openMedia(source)); }
+
+	private get media(): WebMedia {
+		const held = this.held;
+		if (held === null) throw new Error("AudioElement: it is closed");
+		return held.media;
+	}
+
+	// The node it is heard through, from now on.
+	through(of: ContextHold): NodeHold {
+		if (this.node !== null) throw new Error("createMediaElementSource: the element has its source already");
+		const node = new NodeHold(of, ionWebMediaNode(of.context, this.media), true);
+		this.node = node;
+		return node;
+	}
+
+	// Goes on from `currentTime`, or from the start after the end. Rejected when the file does not play, which
+	// `error` then says too, when `pause` comes first, and when the page waits for a tap before any sound.
+	async play(): Promise<void> {
+		const media = this.media;
+		if (this.node === null) throw new Error("play: give the element to createMediaElementSource first");
+		await playMedia(media);
+		if (this._onended !== null) awaitEnd(this);
+	}
+
+	pause(): void {
+		ionWebMediaPause(this.media);
+		awaitNoMore(this);
+	}
+
+	// Stops it for good and lets its file go.
+	close(): void {
+		const held = this.held;
+		if (held === null) return;
+		awaitNoMore(this);
+		const node = this.node;
+		ionWebMediaClose(held.media, node === null ? null : node.node);
+		this.held = null;
+	}
+
+	get paused(): boolean { return this.held === null || ionWebMediaState(this.media) !== 1; }
+	get error(): Error | null {
+		const why = mediaError(this.media);
+		return why === "" ? null : new Error(why);
+	}
+
+	// Seconds; not a number until the file is open.
+	get duration(): number { return ionWebMediaDuration(this.media); }
+	get currentTime(): number { return ionWebMediaTime(this.media); }
+	set currentTime(seconds: number) { ionWebMediaSeek(this.media, Math.max(0, finite("currentTime", seconds))); }
+
+	get loop(): boolean { return this._loop; }
+	set loop(loop: boolean) {
+		this._loop = loop;
+		ionWebMediaLoop(this.media, loop ? 1 : 0);
+	}
+
+	// Called on this thread once it has played to its end; a loop has none.
+	get onended(): (() => void) | null { return this._onended; }
+	set onended(fn: (() => void) | null) {
+		this._onended = fn;
+		if (fn !== null && !this.paused) awaitEnd(this);
+	}
+
+	hasEnded(): boolean { return ionWebMediaState(this.media) === 2; }
+	tellEnded(): void {
+		const fn = this._onended;
+		if (fn !== null) fn();
+	}
+}
+
+export class MediaElementAudioSourceNode extends AudioNode {
+	readonly mediaElement: AudioElement;
+	constructor(held: NodeHold, mediaElement: AudioElement) {
+		super(held);
+		this.mediaElement = mediaElement;
 	}
 }
 
@@ -444,6 +553,10 @@ export class AudioContext extends BaseAudioContext {
 		await changeState(this.held.context, state);
 		const fn = this.onstatechange;
 		if (fn !== null && this.state !== before) fn();
+	}
+
+	createMediaElementSource(mediaElement: AudioElement): MediaElementAudioSourceNode {
+		return new MediaElementAudioSourceNode(mediaElement.through(this.held), mediaElement);
 	}
 
 	suspend(): Promise<void> { return this.change(0); }

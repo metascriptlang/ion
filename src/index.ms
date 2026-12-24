@@ -69,7 +69,7 @@ export {
 } from "./audio";
 export {
 	AudioContext, OfflineAudioContext, BaseAudioContext, AudioContextState, AudioBuffer, AudioParam, AudioNode,
-	AudioBufferSourceNode, GainNode, PannerNode, StereoPannerNode, AudioListener, DistanceModelType,
+	AudioBufferSourceNode, AudioElement, MediaElementAudioSourceNode, GainNode, PannerNode, StereoPannerNode, AudioListener, DistanceModelType,
 } from "./webAudio";
 export {
 	getGamepads, onGamepadConnected, onGamepadDisconnected, stick, StandardButton,
