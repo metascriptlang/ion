@@ -17,6 +17,7 @@
 #define BLOCKS 256
 #define BLOCKS_A_TURN 32
 #define FILE_FRAMES 512
+#define LOWEST_RATE 3000   // of the standard; the converter's filter blows up far below it
 
 typedef struct {
 	float data[2][QUANTUM];
@@ -58,10 +59,17 @@ static _Atomic(Media *) g_opened;
 int ionMediaDecoder(const uint8_t *bytes, int size, double rate, ma_decoder *decoder) {
 	ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, (ma_uint32)rate);
 	ma_result r = ma_decoder_init_memory(bytes, (size_t)size, &cfg, decoder);
-	if (r != MA_SUCCESS || decoder->outputChannels <= 2) return (int)r;
+	if (r == MA_SUCCESS && decoder->outputChannels > 2) {
+		ma_decoder_uninit(decoder);
+		cfg.channels = 2;
+		r = ma_decoder_init_memory(bytes, (size_t)size, &cfg, decoder);
+	}
+	if (r != MA_SUCCESS) return (int)r;
+	ma_uint32 own = 0;
+	ma_data_source_get_data_format(decoder->pBackend, NULL, NULL, &own, NULL, 0);
+	if (own >= LOWEST_RATE) return 0;
 	ma_decoder_uninit(decoder);
-	cfg.channels = 2;
-	return (int)ma_decoder_init_memory(bytes, (size_t)size, &cfg, decoder);
+	return (int)MA_FORMAT_NOT_SUPPORTED;
 }
 
 void ionMediaHold(Media *m) { atomic_fetch_add(&m->refs, 1); }
@@ -238,22 +246,26 @@ int ionWebMediaOpen(void *media) {
 	Media *m = media;
 	int e = ionMediaDecoder(m->bytes, m->size, 0, &m->decoder);
 	if (e == 0) {
-		ma_uint64 frames = 0;
-		ma_decoder_get_length_in_pcm_frames(&m->decoder, &frames);
 		m->channels = (int)m->decoder.outputChannels;
 		m->fileRate = m->decoder.outputSampleRate;
 		ma_resampler_config cfg = ma_resampler_config_init(ma_format_f32, m->decoder.outputChannels, m->fileRate, ION_AUDIO_RATE, ma_resample_algorithm_linear);
-		m->blocks = calloc(BLOCKS, sizeof *m->blocks);
-		if (!m->blocks || ma_resampler_init(&cfg, NULL, &m->resampler) != MA_SUCCESS) abort();
-		atomic_store(&m->duration, frames > 0 ? (double)frames / m->fileRate : INFINITY);
-		m->next = atomic_load(&g_opened);
-		while (!atomic_compare_exchange_weak(&g_opened, &m->next, m)) {}
-		ma_event_signal(&g_wake);
-		return 0;
+		e = (int)ma_resampler_init(&cfg, NULL, &m->resampler);
+		if (e != 0) ma_decoder_uninit(&m->decoder);
 	}
-	atomic_store(&m->error, e);
-	ionMediaRelease(m);
-	return e;
+	if (e != 0) {
+		atomic_store(&m->error, e);
+		ionMediaRelease(m);
+		return e;
+	}
+	m->blocks = calloc(BLOCKS, sizeof *m->blocks);
+	if (!m->blocks) abort();
+	ma_uint64 frames = 0;
+	ma_decoder_get_length_in_pcm_frames(&m->decoder, &frames);
+	atomic_store(&m->duration, frames > 0 ? (double)frames / m->fileRate : INFINITY);
+	m->next = atomic_load(&g_opened);
+	while (!atomic_compare_exchange_weak(&g_opened, &m->next, m)) {}
+	ma_event_signal(&g_wake);
+	return 0;
 }
 
 int ionWebMediaError(void *media) { return atomic_load(&((Media *)media)->error); }

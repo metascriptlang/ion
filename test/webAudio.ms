@@ -180,6 +180,9 @@ test "bytes that are no sound are refused by name" {
 	said = "";
 	try { await context.decodeAudioData(new ArrayBuffer(0)); } catch (e) { said = e.message; }
 	assert said.includes("0 bytes");
+	said = "";
+	try { await context.decodeAudioData(wavFile(100, 1, (): number => 16384)); } catch (e) { said = e.message; }
+	assert said.includes("no decoder");
 }
 
 test "what cannot be done is refused where it is written" {
