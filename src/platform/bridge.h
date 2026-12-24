@@ -497,9 +497,12 @@ int ionAnnounce(const char *text);
 // to the binary).
 msString ionResourcePath(void);
 
-// The app's identifier: the bundle id on macOS (the process name when unbundled), the
-// executable's name on Windows (without ".exe") and Linux. "" when the OS does not say.
+// The app's identifier: the bundle id on macOS and iOS (the process name when unbundled), the
+// package name on Android, the executable's name on Windows (without ".exe") and Linux. "" when the OS does not say.
 msString ionAppIdentifier(void);
+
+// Android only (android/core/paths.c): the app's own data directory, "" without `ion generate`'s activity.
+msString ionAppDataDir(void);
 
 // Android only (android/core/resource.c): the bytes of `path` inside the APK's assets.
 // ionAssetStatus reports the calling thread's last read: 1 read, 0 no such asset, -1 no AssetManager attached.

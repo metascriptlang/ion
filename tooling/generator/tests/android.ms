@@ -485,8 +485,8 @@ function androidAssets(): void {
 	check(gradle.includes("def ionAssetPlacements = ['assets/font.ttf': '/source/assets/font.ttf', 'src': '/source/src']"), "the build lists every asset by destination");
 	check(gradle.includes("variant.sources.assets.addGeneratedSourceDirectory(assets)"), "the copied assets are the variant's assets");
 	check(gradle.includes("\"--link=${assetsObject}\".toString(), '--passL=-landroid'"), "the native library links the asset hand-off");
-	check(file(rendered.value, "app/src/main/java/dev/metascript/app/MainActivity.java").includes("NativeApp.assets(getAssets());\n\t\tFrameLayout root"), "the activity hands its AssetManager over before start");
-	check(file(rendered.value, "app/ionAssets.c").includes("Java_dev_metascript_app_NativeApp_assets(JNIEnv *env, jclass cls, jobject assets)"), "the generated C implements the native method");
+	check(file(rendered.value, "app/src/main/java/dev/metascript/app/MainActivity.java").includes("NativeApp.assets(getAssets(), getApplicationInfo().dataDir);\n\t\tFrameLayout root"), "the activity hands its AssetManager and data directory over before start");
+	check(file(rendered.value, "app/ionAssets.c").includes("Java_dev_metascript_app_NativeApp_assets(JNIEnv *env, jclass cls, jobject assets, jstring dataDir)"), "the generated C implements the native method");
 }
 androidAssets();
 function assetsUnderAnotherName(): void {

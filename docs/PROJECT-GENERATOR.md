@@ -114,7 +114,8 @@ export const project: Project = {
   generated `copyIonAssets<Variant>` task registered as the variant's assets), and an
   app reads one with `readResource(path)` from `src/window.ms`, because an APK asset
   is no file: `resourcePath()` there is `/android_asset`. `MainActivity` hands
-  `getAssets()` to the generated `app/ionAssets.c` before `NativeApp.start`, and the
+  `getAssets()` and the app's data directory (for `appDataDir()`) to the generated
+  `app/ionAssets.c` before `NativeApp.start`, and the
   native task links that file with `--link`, as the iOS build links `IonMain.m`; Tauri
   reads its Android resources through `AssetManager` the same way rather than
   extracting them. On Apple platforms an entry that names a directory is

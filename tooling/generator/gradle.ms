@@ -17,20 +17,28 @@ export const wrapperFiles: Vec<string> = ["gradlew", "gradlew.bat", "gradle/wrap
 const bootstrapPackage = "dev.metascript.app";
 const assetsSourceFile = "ionAssets.c";
 
-// Defines the AAssetManager Ion's src/platform/android/core/resource.c reads; MainActivity hands it over before start.
+// Defines what Ion's src/platform/android/core reads, the AAssetManager (resource.c, audio.c) and the app's data
+// directory (paths.c); MainActivity hands both over before start.
 function assetsSource(): string {
 	return lines([
 		"#include <jni.h>",
 		"#include <android/asset_manager_jni.h>",
+		"#include <string.h>",
 		"",
 		"AAssetManager *ionAndroidAssets;",
+		"char *ionAndroidDataDir;",
 		"static jobject assetsReference;",
 		"",
-		"JNIEXPORT void JNICALL Java_" + bootstrapPackage.replaceAll(".", "_") + "_NativeApp_assets(JNIEnv *env, jclass cls, jobject assets) {",
+		"JNIEXPORT void JNICALL Java_" + bootstrapPackage.replaceAll(".", "_") + "_NativeApp_assets(JNIEnv *env, jclass cls, jobject assets, jstring dataDir) {",
 		"\t(void)cls;",
 		"\tif (assetsReference) (*env)->DeleteGlobalRef(env, assetsReference);",
 		"\tassetsReference = (*env)->NewGlobalRef(env, assets);",
 		"\tionAndroidAssets = AAssetManager_fromJava(env, assetsReference);",
+		"\tif (ionAndroidDataDir) return;",
+		"\tconst char *path = (*env)->GetStringUTFChars(env, dataDir, NULL);",
+		"\tif (!path) return;",
+		"\tionAndroidDataDir = strdup(path);",
+		"\t(*env)->ReleaseStringUTFChars(env, dataDir, path);",
 		"}",
 	]);
 }
@@ -628,7 +636,7 @@ function mainActivity(target: Target): string {
 		"\t@Override",
 		"\tprotected void onCreate(Bundle state) {",
 		"\t\tsuper.onCreate(state);",
-		"\t\tNativeApp.assets(getAssets());",
+		"\t\tNativeApp.assets(getAssets(), getApplicationInfo().dataDir);",
 		"\t\tFrameLayout root = new FrameLayout(this);",
 		"\t\troot.setFocusable(true);",
 		"\t\troot.setFocusableInTouchMode(true);",
@@ -703,7 +711,7 @@ function nativeApp(): string {
 		"\tstatic native void newIntent(Intent intent);",
 		"\tstatic native void permissionsResult(int requestCode, String[] permissions, int[] grantResults);",
 		"\tstatic native void activityResult(int requestCode, int resultCode, Intent data);",
-		"\tstatic native void assets(AssetManager assets);",
+		"\tstatic native void assets(AssetManager assets, String dataDir);",
 		"",
 		"\tprivate NativeApp() {}",
 		"}",
