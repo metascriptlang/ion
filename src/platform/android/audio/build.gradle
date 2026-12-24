@@ -1,0 +1,10 @@
+plugins {
+	id 'com.android.library'
+}
+
+android {
+	namespace = 'dev.ion.audio'
+	defaultConfig {
+		consumerProguardFiles 'consumer-rules.pro'
+	}
+}

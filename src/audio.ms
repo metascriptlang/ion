@@ -4,7 +4,8 @@
 // extension is an error that names it. Streams are ring buffers: the device thread never
 // runs MetaScript, a blocking read or write on this thread is the whole contract.
 // Every miniaudio failure comes back as an error string; nothing is swallowed. `playSound` returns
-// before the device is open, so `soundStatus` is what reports a device that could not open.
+// before the device is open: while no device opens, `soundStatus` of a playing sound is that error, the
+// sound keeps its place, and it is heard once a device does.
 //
 // Status is polled: `soundStatus` reports `finished` once after a sound ends. The wake
 // call for an idle loop belongs in the sound end callback in common/audio.c.
@@ -12,7 +13,26 @@
 // Build directives live here, not in ipc.ms: an app that only plays sound must not pull in
 // the window host or its GUI subsystem flag. The compiler dedupes this file with any other
 // @compile of it.
-@compile("./platform/common/audio.c");
+when (ios) {
+	@compile("./platform/ios/core/audio.m", "-fobjc-arc");
+	@compile("./platform/ios/core/resource.m", "-fobjc-arc");
+	@passL("-framework AVFoundation");
+	@passL("-framework AudioToolbox");
+	@passL("-framework CoreAudio");
+	@passL("-framework CoreFoundation");
+	@passL("-framework Foundation");
+	@passL("-framework UIKit");
+} else {
+	@compile("./platform/common/audio.c");
+}
+
+when (android) {
+	import { androidLibrary } from "./android";
+
+	@compile("./platform/android/core/audio.c");
+	@passL("-landroid");
+	androidLibrary("./platform/android/audio");
+}
 
 when (macos) {
 	@passL("-framework CoreFoundation");
@@ -37,7 +57,9 @@ import {
 	ionAudioInOpen, ionAudioInRead, ionAudioInOverruns, ionAudioInClose,
 	ionAudioRecordStart, ionAudioRecordPause, ionAudioRecordResume, ionAudioRecordStop, ionAudioRecordClose,
 	ionAudioRecordRecording, ionAudioRecordDurationMs, ionAudioRecordPath,
+	ionResourcePath,
 } from "./platform/bridge.h";
+import { join } from "std/fs/path";
 import { checkPlayable, checkRecordable } from "./audioFormat";
 
 export struct SoundStatus {
@@ -79,8 +101,13 @@ function idOr(api: string, code: int32): Result<int32, string> {
 
 // ---- sounds -------------------------------------------------------------
 
+// On iPhone and Android a relative path is a file shipped with the app, as `readResource` takes it, and every
+// sound is held where it is while the app is not in front.
 export function loadSound(path: string): Result<int32, string> {
 	const ok = try checkPlayable(path);
+	when (ios) {
+		if (!path.startsWith("/")) return idOr("loadSound " + path, ionAudioSoundLoad(join(ionResourcePath(), path)));
+	}
 	return idOr("loadSound " + path, ionAudioSoundLoad(path));
 }
 
