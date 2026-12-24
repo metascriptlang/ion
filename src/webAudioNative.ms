@@ -76,13 +76,9 @@ when (js) {
 		render(): Promise<WebSamples | null> { return pageRender(this.context); }
 	}
 } else {
-	@compile("./platform/common/webAudio.c");
-	import "./audio";
-	import { audioError } from "./audio";
 	import {
-		ionWebContext, ionWebContextError, ionWebRender, ionWebRate, ionWebSetState, ionWebContextDrop, ionWebNodeDrop,
+		ionWebContext, ionWebRate, ionWebContextDrop, ionWebNodeDrop,
 		ionWebSamples, ionWebSamplesDrop, ionWebSamplesFrames, ionWebSamplesRate, ionWebSamplesRead, ionWebSamplesWrite,
-		ionWebEncoded, ionWebDecode,
 	} from "./platform/bridge.h";
 
 	export type WebContext = Ptr<void>;
@@ -91,7 +87,7 @@ when (js) {
 
 	export function openContext(): WebContext {
 		const context = ionWebContext();
-		if (context === null) throw new Error(audioError("AudioContext", ionWebContextError()));
+		if (context === null) throw new Error(noContext());
 		return context;
 	}
 	export function dropContext(context: WebContext): void { ionWebContextDrop(context); }
@@ -122,65 +118,111 @@ when (js) {
 		ionWebSourceSamples, ionWebSourceStart, ionWebSourceStop, ionWebSourceEnded,
 	} from "./platform/bridge.h";
 
-	function encodedOf(context: WebContext, bytes: ArrayBuffer): uint64 {
-		const octets: Span<uint8> = new Uint8Array(bytes);
-		return ionWebEncoded(octets[0], octets.length as int32, ionWebRate(context)) as uint64;
-	}
-	export async function decodeSamples(context: WebContext, bytes: ArrayBuffer): Promise<WebSamples | null> {
-		if (bytes.byteLength === 0) return null;
-		const encoded = encodedOf(context, bytes);
-		return await spawn((): WebSamples | null => ionWebDecode(encoded as Ptr<void>));
-	}
+	when (emcc) {
+		@compile("./platform/web/webAudio.c");
+		import { ionWebPageChange, ionWebPageDecode, ionWebPageRender, ionWebPageGiven } from "./platform/bridge.h";
 
-	interface Stop {
-		frame: int32;
-		reached: () => void;
-	}
+		function noContext(): string { return "AudioContext: this page has no Web Audio"; }
 
-	// The standard's block: an offline context stops only between two.
-	const QUANTUM = 128;
-
-	export class OfflineRun {
-		private readonly context: WebContext;
-		private readonly channels: int32;
-		private readonly length: int32;
-		private stops: Stop[] = [];
-		private goOn: (() => void) | null = null;
-
-		constructor(context: WebContext, channels: int32, length: int32) {
-			this.context = context;
-			this.channels = channels;
-			this.length = length;
-		}
-
-		suspend(when: number): Promise<void> {
-			const frame = (Math.ceil(when * ionWebRate(this.context) / QUANTUM - 0.000001) * QUANTUM) as int32;
-			return new Promise<void>((resolve): void => { this.stops.push({ frame, reached: (): void => { resolve(); } }); });
-		}
-
-		async resume(): Promise<void> {
-			const goOn = this.goOn;
-			this.goOn = null;
-			if (goOn !== null) goOn();
-		}
-
-		async render(): Promise<WebSamples | null> {
-			const samples = ionWebSamples(this.channels, this.length, ionWebRate(this.context));
-			if (samples === null) return null;
-			const context = this.context as uint64;
-			const into = samples as uint64;
+		async function given(promise: int32): Promise<int32> {
 			for (;;) {
-				const next = this.stops.reduce((first: int32, stop: Stop): int32 => Math.min(first, stop.frame) as int32, this.length);
-				await spawn((): void => ionWebRender(context as Ptr<void>, into as Ptr<void>, next));
-				if (next === this.length) return samples;
-				const resumed = new Promise<void>((resolve): void => { this.goOn = (): void => { resolve(); }; });
-				const reached = this.stops.filter((stop: Stop): boolean => stop.frame === next);
-				this.stops = this.stops.filter((stop: Stop): boolean => stop.frame !== next);
-				for (const stop of reached) stop.reached();
-				await resumed;
+				const answer = ionWebPageGiven(promise);
+				if (answer !== 0) return answer;
+				await sleepAsync(2);
 			}
 		}
-	}
+		async function samplesOf(promise: int32): Promise<WebSamples | null> {
+			const answer = await given(promise);
+			return answer < 0 ? null : (answer as uint64) as Ptr<void>;
+		}
+		function startDecode(context: WebContext, bytes: ArrayBuffer): int32 {
+			const octets: Span<uint8> = new Uint8Array(bytes);
+			return ionWebPageDecode(context, octets[0], octets.length as int32);
+		}
+		export async function decodeSamples(context: WebContext, bytes: ArrayBuffer): Promise<WebSamples | null> {
+			if (bytes.byteLength === 0) return null;
+			return await samplesOf(startDecode(context, bytes));
+		}
+		export async function changeState(context: WebContext, state: int32): Promise<void> {
+			if (await given(ionWebPageChange(context, state, 0)) < 0) throw new Error("AudioContext: the page refused it");
+		}
+		export class OfflineRun {
+			private readonly context: WebContext;
+			constructor(context: WebContext, channels: int32, length: int32) { this.context = context; }
+			async suspend(when: number): Promise<void> {
+				if (await given(ionWebPageChange(this.context, 3, when)) < 0) throw new Error("suspend: the page refused it");
+			}
+			resume(): Promise<void> { return changeState(this.context, 1); }
+			render(): Promise<WebSamples | null> { return samplesOf(ionWebPageRender(this.context)); }
+		}
+	} else {
+		@compile("./platform/common/webAudio.c");
+		import "./audio";
+		import { audioError } from "./audio";
+		import { ionWebContextError, ionWebRender, ionWebSetState, ionWebEncoded, ionWebDecode } from "./platform/bridge.h";
 
-	export async function changeState(context: WebContext, state: int32): Promise<void> { ionWebSetState(context, state); }
+		function noContext(): string { return audioError("AudioContext", ionWebContextError()); }
+
+		function encodedOf(context: WebContext, bytes: ArrayBuffer): uint64 {
+			const octets: Span<uint8> = new Uint8Array(bytes);
+			return ionWebEncoded(octets[0], octets.length as int32, ionWebRate(context)) as uint64;
+		}
+		export async function decodeSamples(context: WebContext, bytes: ArrayBuffer): Promise<WebSamples | null> {
+			if (bytes.byteLength === 0) return null;
+			const encoded = encodedOf(context, bytes);
+			return await spawn((): WebSamples | null => ionWebDecode(encoded as Ptr<void>));
+		}
+
+		interface Stop {
+			frame: int32;
+			reached: () => void;
+		}
+
+		// The standard's block: an offline context stops only between two.
+		const QUANTUM = 128;
+
+		export class OfflineRun {
+			private readonly context: WebContext;
+			private readonly channels: int32;
+			private readonly length: int32;
+			private stops: Stop[] = [];
+			private goOn: (() => void) | null = null;
+
+			constructor(context: WebContext, channels: int32, length: int32) {
+				this.context = context;
+				this.channels = channels;
+				this.length = length;
+			}
+
+			suspend(when: number): Promise<void> {
+				const frame = (Math.ceil(when * ionWebRate(this.context) / QUANTUM - 0.000001) * QUANTUM) as int32;
+				return new Promise<void>((resolve): void => { this.stops.push({ frame, reached: (): void => { resolve(); } }); });
+			}
+
+			async resume(): Promise<void> {
+				const goOn = this.goOn;
+				this.goOn = null;
+				if (goOn !== null) goOn();
+			}
+
+			async render(): Promise<WebSamples | null> {
+				const samples = ionWebSamples(this.channels, this.length, ionWebRate(this.context));
+				if (samples === null) return null;
+				const context = this.context as uint64;
+				const into = samples as uint64;
+				for (;;) {
+					const next = this.stops.reduce((first: int32, stop: Stop): int32 => Math.min(first, stop.frame) as int32, this.length);
+					await spawn((): void => ionWebRender(context as Ptr<void>, into as Ptr<void>, next));
+					if (next === this.length) return samples;
+					const resumed = new Promise<void>((resolve): void => { this.goOn = (): void => { resolve(); }; });
+					const reached = this.stops.filter((stop: Stop): boolean => stop.frame === next);
+					this.stops = this.stops.filter((stop: Stop): boolean => stop.frame !== next);
+					for (const stop of reached) stop.reached();
+					await resumed;
+				}
+			}
+		}
+
+		export async function changeState(context: WebContext, state: int32): Promise<void> { ionWebSetState(context, state); }
+	}
 }

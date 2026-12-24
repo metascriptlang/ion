@@ -746,6 +746,12 @@ void   ionWebSourceSamples(void *node, void *samples);
 void   ionWebSourceStart(void *node, double when, double offset, double duration);   // to the end when `duration` is negative
 void   ionWebSourceStop(void *node, double when);
 int    ionWebSourceEnded(void *node);
+// In a browser only, where these are promises: each gives a number to ask ionWebPageGiven with, which says 0
+// while it waits, -1 when it was refused, else the samples or 1.
+int    ionWebPageChange(void *context, int kind, double when);   // 0 suspend, 1 resume, 2 close, 3 suspend at `when`
+int    ionWebPageDecode(void *context, const uint8_t *bytes, int size);
+int    ionWebPageRender(void *context);
+int    ionWebPageGiven(int promise);
 
 // ---- Media device permission (platform/*/security/mediaAccess.*) -----------
 // ionMediaRequest blocks until the user answers: call it from a spawn, never the loop thread.
