@@ -44,6 +44,13 @@ done <<'WANT'
 ^back 1 plays on=true$
 ^back 2 plays on=true$
 ^stopped playing=false at 0$
+^web ended 9 at once$
+^web stream plays, 12[.0-9]* s long$
+^web running past the seam=true$
+^web return 1 held=true$
+^web return 2 held=true$
+^web back 1 plays on=true$
+^web back 2 plays on=true$
 WANT
 if grep "^players at home" "$o/lines" | grep -q started; then echo "FAIL an output is open at home"; fail=1; else echo "PASS no output is open at home"; fi
 grep " after [0-9]* ms" "$o/lines"

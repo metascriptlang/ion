@@ -43,6 +43,15 @@ done <<'WANT'
 ^back 1 plays on=true$
 ^back 2 plays on=true$
 ^stopped playing=false at 0$
+^web ended 9 at once$
+^web stream plays, 12[.0-9]* s long$
+^web running past the seam=true$
+^web interrupted held=true$
+^web running after it, plays on=true$
+^web return 1 held=true$
+^web return 2 held=true$
+^web back 1 plays on=true$
+^web back 2 plays on=true$
 WANT
 grep " after [0-9]* ms" "$o/lines"
 if grep "held=false" "$o/lines"; then echo "FAIL a sound went on while the app was away"; fail=1; else echo "PASS every return found the sound where it was"; fi

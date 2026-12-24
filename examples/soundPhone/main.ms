@@ -1,9 +1,11 @@
 // A phone app that plays the sounds it ships through src/audio.ms and logs what soundStatus says: nine at once,
 // a looping one whose volume changes, and that one again each time the app leaves the front and comes back; a
-// return counts once the app has stayed in front for a while, because an emulator may send it away again.
+// return counts once the app has stayed in front for a while, because an emulator may send it away again. The
+// lines that begin with "web" say the same of src/webAudio.ms.
 // examples/soundPhone/runIos.sh and runAndroid.sh drive it and read the lines.
 
 import { loadSound, playSound, stopSound, seekSound, setSoundLooping, setSoundVolume, soundStatus, SoundStatus } from "../../src/audio";
+import { startWebAudio, leaveWebAudio, webAudioState, webAudioHeld, webAudioPlaysOn, webAudioPastSeam } from "./webAudioPhone";
 
 @include("./host.h");
 when (ios) {
@@ -21,6 +23,7 @@ extern function shRun(tick: CFunction<() => void>, front: CFunction<(inFront: in
 extern function shLog(line: cstring): void;
 extern function shSession(): cstring;
 extern function shInterrupt(began: int32): void;
+extern function msRunOnce(timeoutMs: int32): boolean;
 
 const QUIET = 0.001;
 const taps: int32[] = [];
@@ -63,15 +66,21 @@ function position(): number {
 	return now === null ? -1 : now.positionMs;
 }
 
+async function startWeb(): Promise<void> {
+	try { await startWebAudio((line: string): void => { shLog(line); }); } catch (e) { shLog(`web error ${e.message}`); }
+}
+
 function start(): void {
 	load("assets/audio/missing.mp3");
 	for (let i = 0; i < 9; i++) taps.push(load("assets/audio/tap.ogg"));
 	for (const tap of taps) playSound(tap);
 	playedAt = performance.now();
 	music = load("assets/audio/music.mp3");
+	startWeb();
 }
 
 function tick(): void {
+	msRunOnce(0);
 	const now = performance.now();
 	if (music < 0) {
 		start();
@@ -110,6 +119,8 @@ function tick(): void {
 		setSoundVolume(music, QUIET * 2);
 		const heard = status(music);
 		if (heard !== null) shLog(`looping playing=${heard.playing} past the seam=${heard.positionMs < 6000} volume=${heard.volume.toFixed(3)}`);
+		shLog(`web ${webAudioState()} past the seam=${webAudioPastSeam()}`);
+		leaveWebAudio();
 		when (ios) {
 			leftMs = position();
 			shInterrupt(1);
@@ -122,6 +133,7 @@ function tick(): void {
 		interruptAt = 0;
 		interruptions += 1;
 		shLog(`interrupted held=${Math.abs(position() - leftMs) < 200}`);
+		shLog(`web ${webAudioState()} held=${webAudioHeld()}`);
 		leftMs = position();
 		shInterrupt(0);
 		backAt = now;
@@ -132,10 +144,12 @@ function tick(): void {
 		const playsOn = heard !== null && heard.playing && Math.abs(heard.positionMs - leftMs) > 200;
 		if (returns === 0) {
 			shLog(`interruption over plays on=${playsOn}`);
+			shLog(`web ${webAudioState()} after it, plays on=${webAudioPlaysOn()}`);
 			shLog("ready");
 			return;
 		}
 		confirmed += 1;
+		shLog(`web back ${confirmed} plays on=${webAudioPlaysOn()}`);
 		shLog(`back ${confirmed} plays on=${playsOn}`);
 		if (confirmed === 2) {
 			stopSound(music);
@@ -153,13 +167,16 @@ function front(inFront: int32): void {
 		backAt = 0;
 		leftAt = now;
 		leftMs = position();
+		leaveWebAudio();
 		return;
 	}
 	if (leftAt === 0) return;
 	returns += 1;
 	const moved = Math.abs(position() - leftMs);
 	shLog(`return ${returns} after ${Math.round((now - leftAt) / 1000)} s held=${moved < 200} (${Math.round(moved)} ms)`);
+	shLog(`web return ${returns} held=${webAudioHeld()}`);
 	leftMs = position();
+	leaveWebAudio();
 	backAt = now;
 }
 
