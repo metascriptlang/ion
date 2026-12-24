@@ -24,7 +24,7 @@ front() { $adb shell am start -W -n $app/dev.metascript.app.MainActivity > /dev/
 players() { $adb shell dumpsys audio | grep "u/pid:.*/$pid " | grep -o "state:[a-z]*" | sort -u | tr '\n' ' '; }
 $adb logcat -c; front; pid=$($adb shell pidof $app | tr -d '\r')
 until_line ready; echo "players in front $(players)" > "$o/players"
-$adb shell input keyevent HOME; sleep 3; echo "players at home $(players)" >> "$o/players"; front; until_line "return 1 plays"
+$adb shell input keyevent HOME; sleep 3; echo "players at home $(players)" >> "$o/players"; front; until_line "back 1 plays"
 $adb shell input keyevent HOME; sleep 2; $adb shell am freeze --sticky $app >> "$o/players" 2>&1; sleep 6; $adb shell am unfreeze --sticky $app >> "$o/players" 2>&1; front; until_line 'end$'
 lines > "$o/lines"; cat "$o/players" >> "$o/lines"
 if $adb logcat -d -b crash | grep -q "$app"; then echo "FAIL the app crashed"; $adb logcat -d -b crash | head -20; exit 1; fi
@@ -40,13 +40,13 @@ done <<'WANT'
 ^heard again after [0-9]* ms$
 ^looping playing=true past the seam=true volume=0.002$
 ^players in front .*state:started
-^return 1 after [0-9]* s held=true
-^return 1 plays on=true$
-^return 2 after [0-9]* s held=true
-^return 2 plays on=true$
+^return [0-9]* after [0-9]* s held=true
+^back 1 plays on=true$
+^back 2 plays on=true$
 ^stopped playing=false at 0$
 WANT
 if grep "^players at home" "$o/lines" | grep -q started; then echo "FAIL an output is open at home"; fail=1; else echo "PASS no output is open at home"; fi
 grep " after [0-9]* ms" "$o/lines"
+if grep "held=false" "$o/lines"; then echo "FAIL a sound went on while the app was away"; fail=1; else echo "PASS every return found the sound where it was"; fi
 at "done"
 [ $fail = 0 ] && echo "soundPhone Android: all PASS" || { echo "--- log"; cat "$o/lines"; $adb logcat -d | grep -iE "aaudio|AudioTrack" | tail -20; echo "soundPhone Android: FAIL"; exit 1; }

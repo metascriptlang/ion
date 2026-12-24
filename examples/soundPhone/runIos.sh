@@ -22,7 +22,7 @@ xcrun simctl launch --console "$device" dev.ion.IonSound > "$o/console.log" 2>&1
 until_line() { for _ in $(seq 120); do grep -q "IonSound: $1" "$o/console.log" && return; sleep 0.5; done; echo "FAIL no line: $1"; }
 leave() { xcrun simctl launch "$device" com.apple.Preferences > /dev/null; sleep "$1"; xcrun simctl launch "$device" dev.ion.IonSound > /dev/null; }
 until_line ready
-leave 3; until_line "return 1 plays"
+leave 3; until_line "back 1 plays"
 leave 8; until_line 'end$'
 kill $launch 2>/dev/null || true
 sed -n 's/^IonSound: //p' "$o/console.log" | tr -d '\r' > "$o/lines"
@@ -39,12 +39,12 @@ done <<'WANT'
 ^looping playing=true past the seam=true volume=0.002$
 ^interrupted held=true$
 ^interruption over plays on=true$
-^return 1 after [0-9]* s held=true
-^return 1 plays on=true$
-^return 2 after [0-9]* s held=true
-^return 2 plays on=true$
+^return [0-9]* after [0-9]* s held=true
+^back 1 plays on=true$
+^back 2 plays on=true$
 ^stopped playing=false at 0$
 WANT
 grep " after [0-9]* ms" "$o/lines"
+if grep "held=false" "$o/lines"; then echo "FAIL a sound went on while the app was away"; fail=1; else echo "PASS every return found the sound where it was"; fi
 at "done"
 [ $fail = 0 ] && echo "soundPhone iOS: all PASS" || { echo "--- console"; tail -40 "$o/console.log"; echo "soundPhone iOS: FAIL"; exit 1; }

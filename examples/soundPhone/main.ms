@@ -1,5 +1,6 @@
 // A phone app that plays the sounds it ships through src/audio.ms and logs what soundStatus says: nine at once,
-// a looping one whose volume changes, and that one again each time the app leaves the front and comes back.
+// a looping one whose volume changes, and that one again each time the app leaves the front and comes back; a
+// return counts once the app has stayed in front for a while, because an emulator may send it away again.
 // examples/soundPhone/runIos.sh and runAndroid.sh drive it and read the lines.
 
 import { loadSound, playSound, stopSound, seekSound, setSoundLooping, setSoundVolume, soundStatus, SoundStatus } from "../../src/audio";
@@ -36,6 +37,7 @@ let backAt: number = 0;
 let interruptAt: number = 0;
 let interruptions = 0;
 let returns = 0;
+let confirmed = 0;
 
 function load(path: string): int32 {
 	const loaded = loadSound(path);
@@ -127,10 +129,15 @@ function tick(): void {
 	if (backAt > 0 && now - backAt > 1500) {
 		backAt = 0;
 		const heard = status(music);
-		const what = returns === 0 && interruptions > 0 ? "interruption over" : `return ${returns}`;
-		shLog(`${what} plays on=${heard !== null && heard.playing && Math.abs(heard.positionMs - leftMs) > 200}`);
-		if (returns === 0) shLog("ready");
-		if (returns === 2) {
+		const playsOn = heard !== null && heard.playing && Math.abs(heard.positionMs - leftMs) > 200;
+		if (returns === 0) {
+			shLog(`interruption over plays on=${playsOn}`);
+			shLog("ready");
+			return;
+		}
+		confirmed += 1;
+		shLog(`back ${confirmed} plays on=${playsOn}`);
+		if (confirmed === 2) {
 			stopSound(music);
 			const stopped = status(music);
 			if (stopped !== null) shLog(`stopped playing=${stopped.playing} at ${stopped.positionMs}`);
@@ -143,6 +150,7 @@ function front(inFront: int32): void {
 	if (!looped) return;
 	const now = performance.now();
 	if (inFront === 0) {
+		backAt = 0;
 		leftAt = now;
 		leftMs = position();
 		return;
