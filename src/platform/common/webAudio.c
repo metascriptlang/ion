@@ -660,7 +660,7 @@ static void send(Context *ctx, Message *m) {
 	push(&ctx->messages, &m->item);
 	if (atomic_load(&ctx->state) != RUNNING) {
 		ma_spinlock_lock(&g_lock);
-		runMessages(ctx);
+		if (atomic_load(&ctx->state) != RUNNING) runMessages(ctx);
 		ma_spinlock_unlock(&g_lock);
 	}
 	emptyTrash(ctx);
@@ -897,7 +897,9 @@ void *ionWebOffline(int channels, int length, double rate) {
 // An offline context's frames up to `until` into its samples. Safe on any thread.
 void ionWebRender(void *context, void *samples, int until) {
 	Context *ctx = context;
+	ma_spinlock_lock(&g_lock);
 	atomic_store(&ctx->state, RUNNING);
+	ma_spinlock_unlock(&g_lock);
 	for (int done = (int)atomic_load(&ctx->frame); done < until; done += QUANTUM) {
 		renderBlock(ctx);
 		int count = ctx->length - done < QUANTUM ? ctx->length - done : QUANTUM;
