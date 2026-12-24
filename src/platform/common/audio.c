@@ -53,6 +53,7 @@ typedef struct {
 	ma_uint32 sampleRate;
 	ma_uint64 lengthFrames;
 	ma_uint32 ended;
+	int deviceError;
 	float volume;
 	int muted;
 } IonSound;
@@ -60,11 +61,93 @@ typedef struct {
 static ma_engine g_engine;
 static int g_engineUp;
 static IonSound g_sounds[MAX_SOUNDS];
+static ma_mutex g_soundsLock;
+
+static int isPlaying(IonSound *s) {
+	return s->used && ma_sound_is_playing(&s->snd) && !ma_sound_at_end(&s->snd);
+}
+
+// ---- the output device ------------------------------------------------------
+
+#ifndef MA_EMSCRIPTEN
+// Chromium's delay (kStreamCloseDelaySeconds): sounds in a row share one opening of the device,
+// and the end of the last one has left the device's buffers.
+#define DEVICE_IDLE_SECONDS 5
+
+static ma_thread g_deviceThread;
+static ma_event g_deviceWake;
+static ma_uint32 g_played;
+static ma_uint32 g_deviceClosing;
+
+static void deviceNotified(const ma_device_notification *n) {
+	if (n->type == ma_device_notification_type_started) ma_event_signal(&g_deviceWake);
+}
+
+static void mixSounds(ma_device *dev, void *out, const void *in, ma_uint32 frames) {
+	(void)in;
+	if (ma_atomic_load_32(&g_deviceClosing)) ma_silence_pcm_frames(out, frames, dev->playback.format, dev->playback.channels);
+	else ma_engine_read_pcm_frames(&g_engine, out, frames, NULL);
+}
+
+static int anyPlaying(void) {
+	int any = 0;
+	ma_mutex_lock(&g_soundsLock);
+	for (int i = 0; i < MAX_SOUNDS; i++) any |= isPlaying(&g_sounds[i]);
+	ma_mutex_unlock(&g_soundsLock);
+	return any;
+}
+
+static void failPlaying(ma_result why) {
+	ma_mutex_lock(&g_soundsLock);
+	for (int i = 0; i < MAX_SOUNDS; i++) {
+		if (!isPlaying(&g_sounds[i])) continue;
+		ma_sound_stop(&g_sounds[i].snd);
+		g_sounds[i].deviceError = (int)why;
+	}
+	ma_mutex_unlock(&g_soundsLock);
+}
+
+static int deviceOpen(void) {
+	return ma_device_get_state(ma_engine_get_device(&g_engine)) == ma_device_state_started;
+}
+
+static ma_thread_result MA_THREADCALL runDevice(void *unused) {
+	(void)unused;
+	for (;;) {
+		ma_event_wait(&g_deviceWake);
+		if (anyPlaying()) {
+			ma_result r = ma_engine_start(&g_engine);
+			if (r != MA_SUCCESS) failPlaying(r);
+		}
+		for (int quietSeconds = 0; deviceOpen();) {
+			ma_sleep(1000);
+			quietSeconds = ma_atomic_exchange_32(&g_played, 0) || anyPlaying() ? 0 : quietSeconds + 1;
+			if (quietSeconds < DEVICE_IDLE_SECONDS) continue;
+			ma_atomic_exchange_32(&g_deviceClosing, 1);
+			if (!anyPlaying()) ma_engine_stop(&g_engine);
+			ma_atomic_exchange_32(&g_deviceClosing, 0);
+		}
+	}
+	return (ma_thread_result)0;
+}
+#endif
 
 static int engineUp(void) {
 	if (g_engineUp) return 0;
-	ma_result r = ma_engine_init(NULL, &g_engine);
+	ma_engine_config cfg = ma_engine_config_init();
+#ifndef MA_EMSCRIPTEN
+	cfg.noAutoStart = MA_TRUE;
+	cfg.notificationCallback = deviceNotified;
+	cfg.dataCallback = mixSounds;
+#endif
+	ma_result r = ma_engine_init(&cfg, &g_engine);
 	if (r != MA_SUCCESS) return (int)r;
+	r = ma_mutex_init(&g_soundsLock);
+#ifndef MA_EMSCRIPTEN
+	if (r == MA_SUCCESS) r = ma_event_init(&g_deviceWake);
+	if (r == MA_SUCCESS) r = ma_thread_create(&g_deviceThread, ma_thread_priority_default, 0, runDevice, NULL, NULL);
+#endif
+	if (r != MA_SUCCESS) { ma_engine_uninit(&g_engine); return (int)r; }
 	g_engineUp = 1;
 	return 0;
 }
@@ -126,15 +209,19 @@ int ionAudioSoundLoad(const char *path) {
 	if (s->lengthFrames == 0) s->lengthFrames = vorbisFrames(path, s->sampleRate);
 	s->volume = 1.0f;
 	ma_sound_set_end_callback(&s->snd, soundEnded, s);
+	ma_mutex_lock(&g_soundsLock);
 	s->used = 1;
+	ma_mutex_unlock(&g_soundsLock);
 	return id;
 }
 
 int ionAudioSoundUnload(int id) {
 	IonSound *s = soundAt(id);
 	if (!s) return ION_AUDIO_E_BAD_HANDLE;
+	ma_mutex_lock(&g_soundsLock);
 	ma_sound_uninit(&s->snd);
 	s->used = 0;
+	ma_mutex_unlock(&g_soundsLock);
 	return 0;
 }
 
@@ -143,7 +230,15 @@ int ionAudioSoundPlay(int id) {
 	if (!s) return ION_AUDIO_E_BAD_HANDLE;
 	if (ma_sound_at_end(&s->snd)) ma_sound_seek_to_pcm_frame(&s->snd, 0);
 	ma_atomic_exchange_32(&s->ended, 0);
-	return (int)ma_sound_start(&s->snd);
+	ma_mutex_lock(&g_soundsLock);
+	s->deviceError = 0;
+	ma_result r = ma_sound_start(&s->snd);
+	ma_mutex_unlock(&g_soundsLock);
+#ifndef MA_EMSCRIPTEN
+	ma_atomic_exchange_32(&g_played, 1);
+	ma_event_signal(&g_deviceWake);
+#endif
+	return (int)r;
 }
 
 int ionAudioSoundPause(int id) {
@@ -204,7 +299,10 @@ int ionAudioSoundSetRate(int id, double rate) {
 int ionAudioSoundPlaying(int id) {
 	IonSound *s = soundAt(id);
 	if (!s) return ION_AUDIO_E_BAD_HANDLE;
-	return ma_sound_is_playing(&s->snd) && !ma_sound_at_end(&s->snd);
+	ma_mutex_lock(&g_soundsLock);
+	int playing = s->deviceError ? s->deviceError : isPlaying(s);
+	ma_mutex_unlock(&g_soundsLock);
+	return playing;
 }
 
 // 1 once after the sound reached its end, then 0 until it ends again.

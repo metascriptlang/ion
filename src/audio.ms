@@ -3,7 +3,8 @@
 // Playback decodes wav, flac, mp3 and ogg vorbis; recording writes 16-bit WAV. Any other
 // extension is an error that names it. Streams are ring buffers: the device thread never
 // runs MetaScript, a blocking read or write on this thread is the whole contract.
-// Every miniaudio failure comes back as an error string; nothing is swallowed.
+// Every miniaudio failure comes back as an error string; nothing is swallowed. `playSound` returns
+// before the device is open, so `soundStatus` is what reports a device that could not open.
 //
 // Status is polled: `soundStatus` reports `finished` once after a sound ends. The wake
 // call for an idle loop belongs in the sound end callback in common/audio.c.
