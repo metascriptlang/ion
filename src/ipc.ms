@@ -58,16 +58,8 @@ when (macos) {
 	@compile("./platform/macos/input/hotkey.m", "-fobjc-arc");
 	@compile("./platform/macos/security/content_protect.m", "-fobjc-arc");
 	// SDL3_PREFIX names an SDL3 install outside Homebrew (a remote Mac without it).
-	const sdl3Cflags = @comptime {
-		const r = exec("sh -c 'printf %s \"-I${SDL3_PREFIX:-/opt/homebrew/opt/sdl3}/include\"'");
-		if (!r.ok) throw new Error("cannot read SDL3_PREFIX: " + r.error.message);
-		return r.value.trim();
-	};
-	const sdl3Libs = @comptime {
-		const r = exec("sh -c 'printf %s \"-L${SDL3_PREFIX:-/opt/homebrew/opt/sdl3}/lib\"'");
-		if (!r.ok) throw new Error("cannot read SDL3_PREFIX: " + r.error.message);
-		return r.value.trim();
-	};
+	const sdl3Cflags = @comptime { return "-I" + (env.get("SDL3_PREFIX") || "/opt/homebrew/opt/sdl3") + "/include"; };
+	const sdl3Libs = @comptime { return "-L" + (env.get("SDL3_PREFIX") || "/opt/homebrew/opt/sdl3") + "/lib"; };
 	@passC(sdl3Cflags);
 	@passL(sdl3Libs);
 	@passL("-lSDL3");
@@ -188,7 +180,7 @@ import {
 	ionInputType,
 	ionQuit, ionLoopEndReason,
 } from "./platform/bridge.h";
-import { exec } from "std/process";
+import { env, exec } from "std/process";
 import { dispatchWindowEvent } from "./windowManager";
 import { routeEmit } from "./webview";
 import { dispatchInput } from "./input";

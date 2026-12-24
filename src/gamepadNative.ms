@@ -49,18 +49,10 @@ when (js) {
 	}
 
 	when (macos) {
-		import { exec } from "std/process";
+		import { env } from "std/process";
 
-		const sdl3Cflags = @comptime {
-			const r = exec("sh -c 'printf %s \"-I${SDL3_PREFIX:-/opt/homebrew/opt/sdl3}/include\"'");
-			if (!r.ok) throw new Error("cannot read SDL3_PREFIX: " + r.error.message);
-			return r.value.trim();
-		};
-		const sdl3Libs = @comptime {
-			const r = exec("sh -c 'printf %s \"-L${SDL3_PREFIX:-/opt/homebrew/opt/sdl3}/lib\"'");
-			if (!r.ok) throw new Error("cannot read SDL3_PREFIX: " + r.error.message);
-			return r.value.trim();
-		};
+		const sdl3Cflags = @comptime { return "-I" + (env.get("SDL3_PREFIX") || "/opt/homebrew/opt/sdl3") + "/include"; };
+		const sdl3Libs = @comptime { return "-L" + (env.get("SDL3_PREFIX") || "/opt/homebrew/opt/sdl3") + "/lib"; };
 		@passC(sdl3Cflags);
 		@passL(sdl3Libs);
 		@passL("-lSDL3");
