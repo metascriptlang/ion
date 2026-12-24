@@ -2,6 +2,11 @@
 // here is the core of it, with Chrome 159's numbers, and what the page's own nodes would do for us.
 
 import { OfflineAudioContext, AudioBuffer, AudioBufferSourceNode, AudioNode, BaseAudioContext } from "../src/webAudio";
+import {
+	ionWebOffline, ionWebDestination, ionWebConnect, dropContext, dropNode, channelData, dropSamples, OfflineRun,
+	openMedia, dropMedia, playMedia, ionWebMediaNode, ionWebMediaLoop, ionWebMediaSeek, ionWebMediaTime, ionWebMediaState,
+} from "../src/webAudioNative";
+import { wavFile } from "../examples/wavFile";
 
 const RATE: number = 48000;
 
@@ -24,19 +29,6 @@ function close(a: number, b: number): boolean { return Math.abs(a - b) < 0.00001
 function refusal(run: () => void): string {
 	try { run(); } catch (e) { return e.message; }
 	return "";
-}
-
-// A mono 16-bit wav file: `value` for every frame.
-function wavFile(frames: int32, rate: int32, value: int32): ArrayBuffer {
-	const file = new Uint8Array(44 + frames * 2);
-	const put = (at: int32, bytes: int32, value: int32): void => {
-		for (let i = 0; i < bytes; i++) file[at + i] = ((value >> (i * 8)) & 255) as uint8;
-	};
-	const name = (at: int32, text: string): void => { for (let i = 0; i < 4; i++) file[at + i] = text.charCodeAt(i) as uint8; };
-	name(0, "RIFF"); put(4, 4, 36 + frames * 2); name(8, "WAVE"); name(12, "fmt "); put(16, 4, 16); put(20, 2, 1); put(22, 2, 1);
-	put(24, 4, rate); put(28, 4, rate * 2); put(32, 2, 2); put(34, 2, 16); name(36, "data"); put(40, 4, frames * 2);
-	for (let i = 0; i < frames; i++) put(44 + i * 2, 2, value);
-	return file.buffer;
 }
 
 test "two shots of one sound add up and one bus fades both" {
@@ -120,10 +112,64 @@ test "a playing sound keeps the samples it started with" {
 
 test "a file is decoded at the context's rate" {
 	const context = new OfflineAudioContext(1, 128, RATE);
-	const sound = await context.decodeAudioData(wavFile(4410, 44100, 16384));
+	const sound = await context.decodeAudioData(wavFile(4410, 44100, (): number => 16384));
 	assert sound.numberOfChannels === 1 && sound.sampleRate === 48000;
 	assert Math.abs(sound.duration - 0.1) < 0.002;
 	assert Math.abs(sound.getChannelData(0)[2000] - 0.5) < 0.001;
+}
+
+interface Streamed {
+	heard: Float32Array;
+	state: int32;
+	time: number;
+}
+
+// A tenth of a second of 440 Hz, a whole number of waves, decoded while an offline graph plays it; the public
+// API has streams on the device only.
+async function streamed(rate: int32, frames: int32, loop: boolean, from: number): Promise<Streamed> {
+	const context = ionWebOffline(1, frames, RATE);
+	const media = openMedia(wavFile((rate / 10) as int32, rate, (i): number => 16384 * Math.sin(2 * Math.PI * 440 * i / rate)));
+	const node = ionWebMediaNode(context, media);
+	ionWebConnect(node, ionWebDestination(context));
+	ionWebMediaLoop(media, loop ? 1 : 0);
+	ionWebMediaSeek(media, from);
+	await playMedia(media);
+	const samples = await new OfflineRun(context, 1, frames).render();
+	if (samples === null) throw new Error("no memory");
+	const played: Streamed = { heard: channelData(samples, 0), state: ionWebMediaState(media), time: ionWebMediaTime(media) };
+	dropSamples(samples);
+	dropNode(node);
+	dropMedia(media);
+	dropContext(context);
+	return played;
+}
+
+// How far a sample is from the sine the two before it are on: 0.03 and more where a wave is cut or held.
+function worstBreak(heard: Float32Array, from: int32): number {
+	const turn = 2 * Math.cos(2 * Math.PI * 440 / RATE);
+	let worst: number = 0;
+	for (let i = from; i < heard.length; i++) worst = Math.max(worst, Math.abs(heard[i] - turn * heard[i - 1] + heard[i - 2]));
+	return worst;
+}
+
+test "a streamed loop has no seam, at the file's own rate or converted" {
+	for (const rate of [48000, 44100]) {
+		const { heard, state } = await streamed(rate as int32, 48000, true, 0);
+		assert state === 1;
+		assert worstBreak(heard, 480) < 0.001;
+	}
+	const { heard } = await streamed(48000, 9600, false, 0);
+	assert worstBreak(heard, 480) > 0.02;
+}
+
+test "a streamed file ends where it ends, and starts where it is sought to" {
+	const { heard: whole, state, time } = await streamed(48000, 9600, false, 0);
+	assert state === 2 && close(time, 0.1);
+	for (let i = 0; i < 4800; i++) assert Math.abs(whole[i] - 0.5 * Math.sin(2 * Math.PI * 440 * i / RATE)) < 0.0001;
+	for (let i = 4800; i < 9600; i++) assert whole[i] === 0;
+	const { heard: late } = await streamed(48000, 9600, false, 0.05);
+	for (let i = 0; i < 2400; i++) assert late[i] === whole[i + 2400];
+	assert late[2400] === 0;
 }
 
 test "bytes that are no sound are refused by name" {
