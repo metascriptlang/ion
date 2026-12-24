@@ -37,6 +37,7 @@ int siOutputRunning(void) {
 }
 int siHeardStart(void) { return -1; }
 double siHeardMs(void) { return -1; }
+void siHeardStop(void) {}
 
 #elif defined(_WIN32)
 #define COBJMACROS
@@ -78,13 +79,20 @@ int siOutputRunning(void) {
 	return running;
 }
 
+// How long a tone of 440 Hz, 60 dB down, stays under the threshold as it passes zero, and some more.
+#define ZERO_CROSSING_FRAMES 8
+
 static ma_device g_loopback;
 static volatile LONG g_heardFrames;
+static int g_quietFrames;
 
 static void heard(ma_device *dev, void *out, const void *in, ma_uint32 frames) {
 	const float *f = (const float *)in;
 	(void)dev; (void)out;
-	for (ma_uint32 i = 0; i < frames; i++) if (fabsf(f[i * 2]) > 0.0001f) InterlockedIncrement(&g_heardFrames);
+	for (ma_uint32 i = 0; i < frames; i++) {
+		g_quietFrames = fabsf(f[i * 2]) > 0.0001f ? 0 : g_quietFrames + 1;
+		if (g_quietFrames < ZERO_CROSSING_FRAMES) InterlockedIncrement(&g_heardFrames);
+	}
 }
 
 int siHeardStart(void) {
@@ -93,10 +101,13 @@ int siHeardStart(void) {
 	cfg.capture.channels = 2;
 	cfg.sampleRate = RATE;
 	cfg.dataCallback = heard;
+	g_heardFrames = 0;
+	g_quietFrames = ZERO_CROSSING_FRAMES;
 	ma_result r = ma_device_init(NULL, &cfg, &g_loopback);
 	return (int)(r == MA_SUCCESS ? ma_device_start(&g_loopback) : r);
 }
 double siHeardMs(void) { return g_heardFrames * 1000.0 / RATE; }
+void siHeardStop(void) { ma_device_uninit(&g_loopback); }
 
 #else
 #include <unistd.h>
@@ -112,4 +123,5 @@ int siOutputRunning(void) {
 }
 int siHeardStart(void) { return -1; }
 double siHeardMs(void) { return -1; }
+void siHeardStop(void) {}
 #endif

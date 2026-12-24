@@ -16,6 +16,7 @@ when (windows) {
 extern function siOutputRunning(): int32;
 extern function siHeardStart(): int32;
 extern function siHeardMs(): float64;
+extern function siHeardStop(): void;
 
 const TONE: number = 0.75;
 let failures = 0;
@@ -49,19 +50,27 @@ function tone(): AudioBuffer {
 }
 const sound = tone();
 
+async function listen(): Promise<void> {
+	when (windows) {
+		check("the loopback listens", siHeardStart() === 0);
+		await sleepAsync(200);
+	}
+}
+
 async function shot(what: string, within: number): Promise<void> {
 	const source = audio.createBufferSource();
 	let ended = false;
 	source.buffer = sound;
 	source.connect(quiet);
 	source.onended = (): void => { ended = true; };
-	when (windows) { siHeardStart(); }
+	await listen();
 	source.start();
 	const took = await until(5000, (): boolean => ended);
 	check(`${what} is told of its end after ${took.toFixed(0)} ms`, took >= TONE * 1000 - 30 && took < TONE * 1000 + within);
 	when (windows) {
 		await sleepAsync(300);
 		const heard = siHeardMs();
+		siHeardStop();
 		check(`${what} is heard whole: ${heard.toFixed(0)} of ${TONE * 1000} ms`, Math.abs(heard - TONE * 1000) < 20);
 	}
 }
@@ -75,7 +84,7 @@ async function stream(): Promise<void> {
 	let ended = false;
 	music.loop = true;
 	music.onended = (): void => { ended = true; };
-	when (windows) { siHeardStart(); }
+	await listen();
 	await music.play();
 	await sleepAsync(TONE * 2500);
 	check(`a streamed loop goes on, at ${music.currentTime.toFixed(2)} of its third round`, !ended && !music.paused);
@@ -85,6 +94,7 @@ async function stream(): Promise<void> {
 	when (windows) {
 		await sleepAsync(300);
 		const heard = siHeardMs();
+		siHeardStop();
 		check(`three rounds are heard with no gap: ${heard.toFixed(0)} of ${TONE * 3000} ms`, Math.abs(heard - TONE * 3000) < 20);
 	}
 }
