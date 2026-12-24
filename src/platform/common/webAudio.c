@@ -844,7 +844,6 @@ static int anyHeard(void) { return atomic_load(&g_silent) < SILENT_FRAMES && any
 
 static void passTime(int keep) {
 	double now = ionAudioClock();
-	if (now - g_passed > 0.25) g_passed = now;
 	int blocks = (int)((now - g_passed) * ION_AUDIO_RATE / QUANTUM);
 	g_passed += (double)blocks * QUANTUM / ION_AUDIO_RATE;
 	ma_spinlock_lock(&g_lock);
@@ -865,9 +864,11 @@ static void passTime(int keep) {
 
 static int g_error;
 
+static void restTime(void) { g_passed = ionAudioClock(); }
+
 // Plays on Ion's device from now on, whatever becomes of the handle, until it is closed.
 void *ionWebContext(void) {
-	static const IonAudioGraph graph = { anyHeard, anyRunning, mixContexts, passTime };
+	static const IonAudioGraph graph = { anyHeard, anyRunning, mixContexts, passTime, restTime };
 	static int started;
 	if (!started) {
 		g_error = ionAudioSetGraph(&graph);

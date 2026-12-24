@@ -134,6 +134,12 @@ static int timePasses(void) {
 	return !ma_atomic_load_32(&g_held) && g_graph && g_graph->running();
 }
 
+static void waitWithoutDevice(int keep) {
+	ma_sleep(10);
+	if (timePasses()) g_graph->passTime(keep);
+	else if (g_graph) g_graph->restTime();
+}
+
 static ma_result openDevice(void) {
 	ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
 	cfg.playback.format = ma_format_f32;
@@ -168,19 +174,16 @@ static void watchDevice(void) {
 static ma_thread_result MA_THREADCALL runDevice(void *unused) {
 	(void)unused;
 	for (;;) {
-		if (!timePasses()) ma_event_wait(&g_deviceWake);
-		while (timePasses() && !deviceWanted()) {
-			ma_sleep(10);
-			g_graph->passTime(1);
+		if (!timePasses()) {
+			ma_event_wait(&g_deviceWake);
+			if (g_graph) g_graph->restTime();
 		}
+		while (timePasses() && !deviceWanted()) waitWithoutDevice(1);
 		while (deviceWanted()) {
 			ma_result r = openDevice();
 			ma_atomic_exchange_i32(&g_deviceError, r);
 			if (r != MA_SUCCESS) {
-				for (int waited = 0; waited < 1000; waited += 10) {
-					ma_sleep(10);
-					if (timePasses()) g_graph->passTime(0);
-				}
+				for (int waited = 0; waited < 1000; waited += 10) waitWithoutDevice(0);
 				continue;
 			}
 			watchDevice();
