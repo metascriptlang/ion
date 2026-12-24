@@ -35,7 +35,7 @@ export {
 	fileOpen, onWindowEvent, preventClose,
 	windowRoot, windowDevice, windowContentXid, commit, focusContent, setImeRect, setCursor, createCursor, setImageCursor, ImageCursor,
 	setFramePolicy, setFrameWhenInactive, requestFrame, FrameOnDemand, FrameContinuous,
-	CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV, Window, WindowOptions,
+	CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV, CursorGrab, CursorGrabbing, CursorNotAllowed, Window, WindowOptions,
 	setOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	WindowEventCloseRequested, WindowEventDestroyed,
 	WindowEventFocused, WindowEventBlurred,

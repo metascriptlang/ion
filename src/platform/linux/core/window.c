@@ -307,6 +307,9 @@ void ionWindowSetCursor(IonWindowId id, int cursor) {
         case ION_CURSOR_CROSS:    name = "crosshair"; break;
         case ION_CURSOR_RESIZE_H: name = "ew-resize"; break;
         case ION_CURSOR_RESIZE_V: name = "ns-resize"; break;
+        case ION_CURSOR_GRAB:        name = "grab"; break;
+        case ION_CURSOR_GRABBING:    name = "grabbing"; break;
+        case ION_CURSOR_NOT_ALLOWED: name = "not-allowed"; break;
         default: break;
     }
     gtk_widget_set_cursor_from_name(st->root, name);

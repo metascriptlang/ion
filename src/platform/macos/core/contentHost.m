@@ -347,6 +347,9 @@ static void installPointerMonitor(void) {
         case ION_CURSOR_CROSS:    c = [NSCursor crosshairCursor]; break;
         case ION_CURSOR_RESIZE_H: c = [NSCursor resizeLeftRightCursor]; break;
         case ION_CURSOR_RESIZE_V: c = [NSCursor resizeUpDownCursor]; break;
+        case ION_CURSOR_GRAB:        c = [NSCursor openHandCursor]; break;
+        case ION_CURSOR_GRABBING:    c = [NSCursor closedHandCursor]; break;
+        case ION_CURSOR_NOT_ALLOWED: c = [NSCursor operationNotAllowedCursor]; break;
         default: break;
     }
     [self addCursorRect:self.bounds cursor:c];

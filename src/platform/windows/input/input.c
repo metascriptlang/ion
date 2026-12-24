@@ -492,6 +492,9 @@ static LPCWSTR cursorShape(int cursor) {
         case ION_CURSOR_CROSS:    return IDC_CROSS;
         case ION_CURSOR_RESIZE_H: return IDC_SIZEWE;
         case ION_CURSOR_RESIZE_V: return IDC_SIZENS;
+        case ION_CURSOR_GRAB:
+        case ION_CURSOR_GRABBING:    return IDC_SIZEALL;
+        case ION_CURSOR_NOT_ALLOWED: return IDC_NO;
         default:                  return IDC_ARROW;
     }
 }

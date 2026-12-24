@@ -136,6 +136,9 @@ void        ionWindowSetImeRect(IonWindowId id, int x, int y, int w, int h);
 #define ION_CURSOR_CROSS    3
 #define ION_CURSOR_RESIZE_H 4
 #define ION_CURSOR_RESIZE_V 5
+#define ION_CURSOR_GRAB        6
+#define ION_CURSOR_GRABBING    7
+#define ION_CURSOR_NOT_ALLOWED 8
 void        ionWindowSetCursor(IonWindowId id, int cursor);
 // An image cursor from straight RGBA8 pixels (width * height * 4 bytes, rows from the top), shown
 // at width x height logical units with its click point at (hotX, hotY). Returns an id >= 0, -1 when

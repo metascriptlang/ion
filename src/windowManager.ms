@@ -276,6 +276,10 @@ export const CursorIbeam: int32 = 2 as int32;
 export const CursorCross: int32 = 3 as int32;
 export const CursorResizeH: int32 = 4 as int32;
 export const CursorResizeV: int32 = 5 as int32;
+// An open and a closed hand on macOS and Linux; Windows has neither and shows the four-way move arrow for both.
+export const CursorGrab: int32 = 6 as int32;
+export const CursorGrabbing: int32 = 7 as int32;
+export const CursorNotAllowed: int32 = 8 as int32;
 
 export const OptionAsAltNeither: int32 = 0 as int32;
 export const OptionAsAltLeft: int32 = 1 as int32;
