@@ -1,9 +1,10 @@
-// AudioContext on the real output, 60 dB down: its clock keeps time, a shot is told of its end, the device
-// closes after 30 s of silence while the clock goes on, and the next shot opens it again. Takes about a
-// minute. Run: msc build examples/webAudioDevice.ms, then the binary. Only Windows can hear what was played;
-// Linux asks pactl, and PULSE_SINK picks another output.
+// AudioContext on the real output, 60 dB down: its clock keeps time, a shot is told of its end, a streamed
+// file loops and ends, the device closes after 30 s of silence while the clock goes on, and the next shot
+// opens it again. Takes about a minute. Run: msc build examples/webAudioDevice.ms, then the binary. Only
+// Windows can hear what was played; Linux asks pactl, and PULSE_SINK picks another output.
 
-import { AudioContext, AudioBuffer } from "../src/webAudio";
+import { AudioContext, AudioBuffer, AudioElement } from "../src/webAudio";
+import { wavFile } from "./wavFile";
 import { exit } from "std/process";
 
 @compile("./soundIdle.c");
@@ -65,6 +66,29 @@ async function shot(what: string, within: number): Promise<void> {
 	}
 }
 
+// Three rounds of a tone decoded while it plays, then its end.
+async function stream(): Promise<void> {
+	const rate: int32 = 44100;
+	const frames = (rate * TONE) as int32;
+	const music = new AudioElement(wavFile(frames, rate, (i): number => 32000 * Math.sin(i * 2 * Math.PI * 440 / rate)));
+	audio.createMediaElementSource(music).connect(quiet);
+	let ended = false;
+	music.loop = true;
+	music.onended = (): void => { ended = true; };
+	when (windows) { siHeardStart(); }
+	await music.play();
+	await sleepAsync(TONE * 2500);
+	check(`a streamed loop goes on, at ${music.currentTime.toFixed(2)} of its third round`, !ended && !music.paused);
+	music.loop = false;
+	const took = await until(5000, (): boolean => ended);
+	check(`and is told of its end after ${took.toFixed(0)} ms more`, took >= 0 && music.paused);
+	when (windows) {
+		await sleepAsync(300);
+		const heard = siHeardMs();
+		check(`three rounds are heard with no gap: ${heard.toFixed(0)} of ${TONE * 3000} ms`, Math.abs(heard - TONE * 3000) < 20);
+	}
+}
+
 async function clock(what: string, ms: number): Promise<void> {
 	const from = audio.currentTime;
 	const wall = performance.now();
@@ -79,6 +103,7 @@ const opened = await until(5000, (): boolean => siOutputRunning() === 1);
 check(`the device opens (${opened.toFixed(0)} ms)`, opened >= 0);
 await sleepAsync(200);
 await shot("a shot", 200);
+await stream();
 await clock("while it plays", 2000);
 const closed = await until(45000, (): boolean => siOutputRunning() === 0);
 check(`the device closes in silence after ${(closed / 1000).toFixed(1)} s`, closed > 25000 && closed < 42000);
