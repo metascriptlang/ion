@@ -68,6 +68,10 @@ export {
 	SoundStatus, RecordingStatus, PcmStream,
 } from "./audio";
 export {
+	AudioContext, OfflineAudioContext, BaseAudioContext, AudioContextState, AudioBuffer, AudioParam, AudioNode,
+	AudioBufferSourceNode, GainNode, PannerNode, StereoPannerNode, AudioListener, DistanceModelType,
+} from "./webAudio";
+export {
 	getGamepads, onGamepadConnected, onGamepadDisconnected, stick, StandardButton,
 	Gamepad, GamepadButton, GamepadHapticActuator, GamepadEffectParameters, GamepadHandler, Stick,
 } from "./gamepad";
