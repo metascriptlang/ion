@@ -11,6 +11,7 @@ Workspace rules (toolchain, compiler boundary, arcs and cards) are in `~/metascr
 | what exists per platform, what is a stub | [`TODO.md`](./TODO.md), the capability matrix; it wins over every other text |
 | user-facing API and quick start | [`README.md`](./README.md) |
 | custom URI schemes, `file://` block | [`CUSTOM-PROTOCOL.md`](./CUSTOM-PROTOCOL.md) |
+| Web Audio: why it is built this way, what was tried | `docs/WEB-AUDIO.md` |
 | multi-window, window content and webviews, project generator | `docs/MULTI-WINDOW.md`, `docs/WINDOW-CONTENT.md`, `docs/PROJECT-GENERATOR.md` |
 | architectural precedent | `~/metascript/refs/tauri/` — read patterns, do not copy code |
 
