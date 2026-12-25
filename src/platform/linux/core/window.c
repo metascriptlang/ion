@@ -63,6 +63,7 @@ static gboolean onCloseRequest(GtkWindow *window, gpointer data) {
 static void onActiveChanged(GObject *obj, GParamSpec *pspec, gpointer data) {
     (void)obj; (void)pspec;
     IonLinuxWindowState *st = (IonLinuxWindowState *)data;
+    if (!gtk_window_is_active(GTK_WINDOW(st->window))) ionWindowUnlockPointer(st->id);
     ionLinuxSyncFrameState(st);
     ion_wevt_push(st->id, gtk_window_is_active(GTK_WINDOW(st->window))
                               ? ION_EVT_FOCUSED : ION_EVT_BLURRED);
@@ -237,6 +238,7 @@ void ionCloseWindow(IonWindowId winId) {
     }
 
     ion_frame_window_close(winId);
+    ionWindowUnlockPointer(winId);
     GdkSurface *surface = surfaceOf(st);
     if (surface) g_signal_handlers_disconnect_by_data(surface, st);
     g_signal_handlers_disconnect_by_data(st->window, st);
@@ -362,6 +364,7 @@ void ionShowWindow(IonWindowId id) {
 void ionHideWindow(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return;
+    ionWindowUnlockPointer(id);
     gtk_widget_set_visible(st->window, FALSE);
     ionLinuxSyncFrameState(st);
 }

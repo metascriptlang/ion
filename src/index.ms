@@ -20,6 +20,7 @@ export {
 	PointerHandler, KeyHandler, TextHandler, PreeditHandler, FocusHandler, ResizeHandler, FrameHandler, DropHandler,
 	EditCommandHandler,
 } from "./input";
+export { lockPointer, unlockPointer, isPointerLocked, PointerLockOptions } from "./pointerLock";
 export { onWake, WakeHandler } from "./wake";
 export { onExitRequested, preventExit, quit, ExitRequestedHandler } from "./exit";
 export { command, Command } from "./command";

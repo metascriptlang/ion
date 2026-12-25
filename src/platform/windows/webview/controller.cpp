@@ -483,6 +483,8 @@ static COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS heldKeys(void) {
 extern "C" void ionWebviewForwardPointer(IonWebviewId id, int kind, double x, double y, int button, double delta) {
     WebView2State *st = ionWebView2At(id);
     if (st == nullptr || !st->composition) return;
+    IonWinWindow *w = (IonWinWindow *)GetWindowLongPtrW(st->hwnd, GWLP_USERDATA);
+    if (w != nullptr && w->pointerLocked && kind != ION_POINTER_LEAVE) return;
     DWORD data = 0;
     UINT msg = mouseMessage(kind, button, &data);
     if (msg == 0) {

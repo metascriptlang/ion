@@ -37,6 +37,10 @@ typedef struct {
     GtkCssProvider *background;
     int           pointerKnown;
     double        lastX, lastY;
+    int           pointerLocked, lockRaw;
+    double        raw[2];          // counted by the device since the last motion
+    int           lockX, lockY;    // where a locked cursor is held, pixels of the toplevel
+    int           lockFromX, lockFromY; // the cursor before the lock, pixels of the screen
 } IonLinuxWindowState;
 
 typedef struct {

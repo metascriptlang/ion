@@ -183,7 +183,7 @@ static void pushPointer(IonLinuxWindowState *st, int type, GtkEventController *c
 }
 
 static void pushLeave(IonLinuxWindowState *st, GtkEventController *controller) {
-    if (!st->pointerKnown) return;
+    if (!st->pointerKnown || st->pointerLocked) return;
     st->pointerKnown = 0;
     pushPointer(st, ION_INPUT_LEAVE, controller, 0, 0, 0, 0, 0);
 }
@@ -517,12 +517,68 @@ static void onKey(IonLinuxWindowState *st, GdkEvent *ev) {
     armAnswerTimer(st);
 }
 
+// The cursor's distance from where it is held, which the server has accelerated. A motion queued before
+// the warp counts it again and the warps that follow take it back.
+static void lockedMotion(IonLinuxWindowState *st, GtkEventController *controller, GdkEvent *ev) {
+    double sx, sy, scale = ionLinuxScale(st);
+    if (!gdk_event_get_position(ev, &sx, &sy)) return;
+    int dx = (int)(sx * scale - st->lockX), dy = (int)(sy * scale - st->lockY);
+    double moveX = st->lockRaw ? st->raw[0] : dx, moveY = st->lockRaw ? st->raw[1] : dy;
+    st->raw[0] = st->raw[1] = 0;
+    if (dx != 0 || dy != 0) ionLinuxX11MovePointer(st->window, -dx, -dy);
+    if (moveX != 0 || moveY != 0) pushPointer(st, ION_INPUT_MOTION, controller, st->lastX, st->lastY, moveX, moveY, 0);
+}
+
+int ionWindowIsPointerLocked(IonWindowId id) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    return st && st->pointerLocked;
+}
+
+int ionWindowLockPointer(IonWindowId id, int raw) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (!st || !gtk_window_is_active(GTK_WINDOW(st->window))) return ION_LOCK_UNFOCUSED;
+    if (!ionLinuxX11Display()) return ION_LOCK_WAYLAND;
+    if (st->pointerLocked && st->lockRaw == raw) return ION_LOCK_OK;
+    ionWindowUnlockPointer(id);
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(st->window));
+    double scale = ionLinuxScale(st);
+    st->lockX = (int)(gdk_surface_get_width(surface) * scale / 2);
+    st->lockY = (int)(gdk_surface_get_height(surface) * scale / 2);
+    if (!ionLinuxX11HoldPointer(st->window, st->lockX, st->lockY, &st->lockFromX, &st->lockFromY)) return ION_LOCK_REFUSED;
+    if (!st->pointerKnown) {
+        st->lastX = gtk_widget_get_width(st->root) * scale / 2;
+        st->lastY = gtk_widget_get_height(st->root) * scale / 2;
+        st->pointerKnown = 1;
+    }
+    st->pointerLocked = 1;
+    st->lockRaw = raw;
+    if (raw) ionLinuxX11RawMotion(st, 1);
+    return ION_LOCK_OK;
+}
+
+void ionWindowUnlockPointer(IonWindowId id) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (!st || !st->pointerLocked) return;
+    st->pointerLocked = 0;
+    if (st->lockRaw) ionLinuxX11RawMotion(st, 0);
+    st->lockRaw = 0;
+    ionLinuxX11ReleasePointer(st->window, st->lockFromX, st->lockFromY);
+}
+
+// clientPoint, or the point a lock holds.
+static int pointerPoint(IonLinuxWindowState *st, GdkEvent *ev, double *px, double *py) {
+    if (!st->pointerLocked) return clientPoint(st, ev, px, py);
+    *px = st->lastX;
+    *py = st->lastY;
+    return 1;
+}
+
 static void onPointer(IonLinuxWindowState *st, GtkEventController *controller, GdkEvent *ev) {
     double px, py;
     switch (gdk_event_get_event_type(ev)) {
         case GDK_BUTTON_PRESS: {
             int b = ionButton(gdk_button_event_get_button(ev));
-            if (!b || !clientPoint(st, ev, &px, &py)) return;
+            if (!b || !pointerPoint(st, ev, &px, &py)) return;
             s_buttonsDown |= 1 << b;
             pushPointer(st, ION_INPUT_BUTTON, controller, px, py, b, 1, 0);
             break;
@@ -531,11 +587,15 @@ static void onPointer(IonLinuxWindowState *st, GtkEventController *controller, G
             int b = ionButton(gdk_button_event_get_button(ev));
             if (!b || !(s_buttonsDown & (1 << b))) return;
             s_buttonsDown &= ~(1 << b);
-            clientPoint(st, ev, &px, &py);
+            pointerPoint(st, ev, &px, &py);
             pushPointer(st, ION_INPUT_BUTTON, controller, px, py, b, 0, 0);
             break;
         }
         case GDK_MOTION_NOTIFY: {
+            if (st->pointerLocked) {
+                lockedMotion(st, controller, ev);
+                return;
+            }
             int inside = clientPoint(st, ev, &px, &py);
             if (!inside && !s_buttonsDown) {
                 pushLeave(st, controller);
@@ -576,7 +636,7 @@ static gboolean onScroll(GtkEventControllerScroll *scroll, double dx, double dy,
     GtkEventController *controller = GTK_EVENT_CONTROLLER(scroll);
     GdkEvent *ev = gtk_event_controller_get_current_event(controller);
     double px, py;
-    if (ev == NULL || !clientPoint(st, ev, &px, &py)) return FALSE;
+    if (ev == NULL || !pointerPoint(st, ev, &px, &py)) return FALSE;
     int unit = ION_WHEEL_LINE;
     if (gtk_event_controller_scroll_get_unit(scroll) == GDK_SCROLL_UNIT_SURFACE) {
         double scale = ionLinuxScale(st);
@@ -585,7 +645,7 @@ static gboolean onScroll(GtkEventControllerScroll *scroll, double dx, double dy,
         unit = ION_WHEEL_PIXEL;
     }
     pushPointer(st, ION_INPUT_WHEEL, controller, px, py, dx, -dy, unit);
-    return FALSE;
+    return st->pointerLocked;
 }
 
 static gboolean onEvent(GtkEventControllerLegacy *controller, GdkEvent *ev, gpointer data) {
@@ -595,9 +655,12 @@ static gboolean onEvent(GtkEventControllerLegacy *controller, GdkEvent *ev, gpoi
         case GDK_KEY_RELEASE:
             if (contentHasKeyboard(st)) onKey(st, ev);
             break;
+        case GDK_SCROLL:
+        case GDK_FOCUS_CHANGE:
+            break;
         default:
             onPointer(st, GTK_EVENT_CONTROLLER(controller), ev);
-            break;
+            return st->pointerLocked;
     }
     return FALSE;
 }

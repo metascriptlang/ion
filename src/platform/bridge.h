@@ -171,6 +171,18 @@ int         ionWindowIsMaximized(IonWindowId id);
 // ionWindowFrameRead and ionWindowIsMaximized answer with it. A hidden window changes once shown.
 void        ionSetWindowFullscreen(IonWindowId id, int on);
 int         ionWindowIsFullscreen(IonWindowId id);
+// W3C's pointer lock: the cursor is hidden and held, motion records go on with p1, p2 (what the pointer
+// would have moved, with the OS's acceleration) while x, y stay, and buttons and the wheel reach the
+// content only, no webview. It ends when the window loses the focus or closes, and is not taken again by
+// itself. Then the cursor is back where it was.
+#define ION_LOCK_OK          0
+#define ION_LOCK_UNFOCUSED (-1)
+#define ION_LOCK_WAYLAND   (-2)   // GDK runs on Wayland, which gives GTK4 no lock: ionRequestX11 first
+#define ION_LOCK_REFUSED   (-3)
+// raw: p1, p2 are the device's own counts, before the OS's acceleration and the screen's scale.
+int         ionWindowLockPointer(IonWindowId id, int raw);
+void        ionWindowUnlockPointer(IonWindowId id);
+int         ionWindowIsPointerLocked(IonWindowId id);
 void        ionSetWindowTitle(IonWindowId id, const char *title);
 void        ionSetWindowSize(IonWindowId id, int width, int height);
 void        ionSetWindowPosition(IonWindowId id, int x, int y);

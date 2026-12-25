@@ -436,13 +436,58 @@ static void trackLeave(IonWinWindow *w, DWORD area) {
 static void leaveMessage(IonWinWindow *w, DWORD area) {
     if (w->tracking != area) return;
     w->tracking = 0;
+    if (w->pointerLocked) return;
     if (GetCapture() != w->hwnd) pushPointer(w->id, ION_INPUT_LEAVE, w->lastX, w->lastY, 0, 0);
+}
+
+// The cursor waits in the middle of the content, clipped to it, so that no motion ends at an edge of the
+// screen or over another window.
+void ionWinHoldPointer(IonWinWindow *w) {
+    RECT rc;
+    GetClientRect(w->hwnd, &rc);
+    MapWindowPoints(w->hwnd, NULL, (POINT *)&rc, 2);
+    ClipCursor(&rc);
+    SetCursorPos((rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2);
+    GetCursorPos(&w->lockAt);
+}
+
+// Chromium's render_widget_host_view_event_handler.cc: the movement of the cursor itself, which Windows
+// has accelerated, and the cursor back in the middle.
+static void lockedMotion(IonWinWindow *w) {
+    POINT now;
+    if (!GetCursorPos(&now)) return;
+    int dx = now.x - w->lockAt.x, dy = now.y - w->lockAt.y;
+    if (dx == 0 && dy == 0) return;
+    ionWinHoldPointer(w);
+    if (!w->lockRaw) pushPointer(w->id, ION_INPUT_MOTION, w->lastX, w->lastY, dx, dy);
+}
+
+// winit event_loop.rs handle_raw_input: relative devices only. A remote desktop sends positions, and gives none.
+static void rawMotion(IonWinWindow *w, HRAWINPUT handle) {
+    RAWINPUT in;
+    UINT size = sizeof in;
+    if (!w->lockRaw || GetRawInputData(handle, RID_INPUT, &in, &size, sizeof in.header) == (UINT)-1) return;
+    const RAWMOUSE *m = &in.data.mouse;
+    if (in.header.dwType != RIM_TYPEMOUSE || (m->usFlags & MOUSE_MOVE_ABSOLUTE) || (m->lLastX == 0 && m->lLastY == 0)) return;
+    pushPointer(w->id, ION_INPUT_MOTION, w->lastX, w->lastY, m->lLastX, m->lLastY);
+}
+
+static int listenRaw(HWND hwnd) {
+    RAWINPUTDEVICE mouse = { 1, 2, hwnd != NULL ? 0 : RIDEV_REMOVE, hwnd };
+    return RegisterRawInputDevices(&mouse, 1, sizeof mouse) != 0;
 }
 
 static void mouseMessage(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam) {
     HWND hwnd = w->hwnd;
     POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
     if (msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL) ScreenToClient(hwnd, &pt);
+    if (w->pointerLocked) {
+        if (msg == WM_MOUSEMOVE) {
+            lockedMotion(w);
+            return;
+        }
+        pt = (POINT){ w->lastX, w->lastY };
+    }
 
     switch (msg) {
         case WM_MOUSEMOVE:
@@ -548,7 +593,43 @@ static HCURSOR contentCursor(IonWinWindow *w) {
 }
 
 static void applyCursor(IonWinWindow *w) {
-    if (w->tracking && ionWebView2PointerTarget(w->hwnd) == ION_WEBVIEW_INVALID) SetCursor(contentCursor(w));
+    if (!w->pointerLocked && w->tracking && ionWebView2PointerTarget(w->hwnd) == ION_WEBVIEW_INVALID) SetCursor(contentCursor(w));
+}
+
+int ionWindowIsPointerLocked(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    return w != NULL && w->pointerLocked;
+}
+
+int ionWindowLockPointer(IonWindowId id, int raw) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL || GetForegroundWindow() != w->hwnd) return ION_LOCK_UNFOCUSED;
+    if (w->pointerLocked && w->lockRaw == raw) return ION_LOCK_OK;
+    ionWindowUnlockPointer(id);
+    if (!GetCursorPos(&w->lockFrom) || (raw && !listenRaw(w->hwnd))) return ION_LOCK_REFUSED;
+    RECT rc;
+    POINT at = w->lockFrom;
+    ScreenToClient(w->hwnd, &at);
+    GetClientRect(w->hwnd, &rc);
+    if (!PtInRect(&rc, at)) at = (POINT){ rc.right / 2, rc.bottom / 2 };
+    w->lastX = at.x;
+    w->lastY = at.y;
+    w->pointerLocked = 1;
+    w->lockRaw = raw;
+    SetCursor(NULL);
+    ionWinHoldPointer(w);
+    return ION_LOCK_OK;
+}
+
+void ionWindowUnlockPointer(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL || !w->pointerLocked) return;
+    w->pointerLocked = 0;
+    if (w->lockRaw) listenRaw(NULL);
+    w->lockRaw = 0;
+    ClipCursor(NULL);
+    SetCursorPos(w->lockFrom.x, w->lockFrom.y);
+    applyCursor(w);
 }
 
 void ionWindowSetCursor(IonWindowId id, int cursor) {
@@ -611,6 +692,9 @@ int ionWinHandleInput(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam, L
     int win = w->id;
     *result = 0;
     switch (msg) {
+        case WM_INPUT:
+            rawMotion(w, (HRAWINPUT)lParam);
+            return 0;
         case WM_MOUSELEAVE:
             leaveMessage(w, TME_LEAVE);
             return 1;
@@ -643,7 +727,7 @@ int ionWinHandleInput(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam, L
         case WM_SETCURSOR: {
             if (LOWORD(lParam) != HTCLIENT) return 0;
             HCURSOR web = ionWebView2Cursor(ionWebView2PointerTarget(hwnd));
-            SetCursor(web != NULL ? web : contentCursor(w));
+            SetCursor(w->pointerLocked ? NULL : web != NULL ? web : contentCursor(w));
             *result = TRUE;
             return 1;
         }

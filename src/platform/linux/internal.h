@@ -19,6 +19,10 @@ double     ionLinuxScale(IonLinuxWindowState *st);
 
 int  ionLinuxX11SetAbove(GtkWidget *window, int on);
 int  ionLinuxX11Display(void);
+int  ionLinuxX11HoldPointer(GtkWidget *window, int x, int y, int *fromX, int *fromY);
+void ionLinuxX11MovePointer(GtkWidget *window, int dx, int dy);
+void ionLinuxX11RawMotion(IonLinuxWindowState *st, int on);
+void ionLinuxX11ReleasePointer(GtkWidget *window, int x, int y);
 unsigned long ionLinuxX11CreateContent(GtkWidget *window);
 void ionLinuxX11PlaceContent(GtkWidget *window, unsigned long xid, GtkWidget *content);
 void ionLinuxX11DestroyContent(GtkWidget *window, unsigned long xid);

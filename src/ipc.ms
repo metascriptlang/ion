@@ -114,6 +114,8 @@ when (linux) {
 	@passL("-lX11");
 	// XShapeCombineRectangles, which makes the content window input-transparent, lives in libXext.
 	@passL("-lXext");
+	// XI_RawMotion, the pointer's movement before its acceleration.
+	@passL("-lXi");
 }
 
 when (windows) {

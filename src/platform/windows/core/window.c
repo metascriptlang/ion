@@ -276,6 +276,7 @@ static void installCloakHook(void) {
 
 static void destroyed(IonWinWindow *w) {
     HWND hwnd = w->hwnd;
+    ionWindowUnlockPointer(w->id);
     ionWebView2RevokeDrop(hwnd);
     if (w->automationDisconnect != NULL) w->automationDisconnect(hwnd);
     ionWebView2DetachAutomation(hwnd, &w->uia);
@@ -402,6 +403,7 @@ static LRESULT CALLBACK ionWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
             return msg == WM_NCCALCSIZE ? overlayClientRect(w, wParam, lParam) : overlayHit(w, wParam, lParam);
         case WM_ACTIVATE:
             w->active = LOWORD(wParam) != WA_INACTIVE;
+            if (!w->active) ionWindowUnlockPointer(w->id);
             if (w->active != w->focused) {
                 w->focused = w->active;
                 ion_wevt_push(w->id, w->focused ? ION_EVT_FOCUSED : ION_EVT_BLURRED);
@@ -418,6 +420,7 @@ static LRESULT CALLBACK ionWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
             w->minimized = wParam == SIZE_MINIMIZED;
             reportFrameWindow(w);
             if (w->minimized) return 0;
+            if (w->pointerLocked) ionWinHoldPointer(w);
             ionWinPushResize(w);
             ion_wevt_push(w->id, ION_EVT_RESIZED);
             return 0;
@@ -452,6 +455,7 @@ static LRESULT CALLBACK ionWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
             return 0;
         case WM_MOVE:
             ionWebView2ParentMoved(w->id);
+            if (w->pointerLocked) ionWinHoldPointer(w);
             if (!IsIconic(hwnd)) ion_wevt_push(w->id, ION_EVT_MOVED);
             return 0;
         case WM_SETTINGCHANGE:

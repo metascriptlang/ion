@@ -32,6 +32,8 @@ typedef struct IonWinWindow {
     int         focused;
     DWORD       tracking;      // the TrackMouseEvent flags in force, 0 for none
     int         lastX, lastY;
+    int         pointerLocked, lockRaw;
+    POINT       lockFrom, lockAt; // the cursor before the lock and where the last motion left it, in screen pixels
     int         cursor;
     HCURSOR     imageCursor;   // NULL: the shape in `cursor`
     int         preeditActive;
@@ -70,6 +72,7 @@ void ionModalPump(void);
 void ionModalTurn(void);
 int  ionWinHandleInput(IonWinWindow *w, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT *result);
 void ionWinKeyFlush(void);
+void ionWinHoldPointer(IonWinWindow *w);
 void ionWinPushResize(IonWinWindow *w);
 void ionWinReleaseDestroyed(IonWindowId id);
 msString ionWinFileOpen(HWND parent);

@@ -163,6 +163,11 @@ static NSEvent *s_primaryDown;
 static IonWindowId s_lastWin = ION_WINDOW_INVALID;
 static double s_lastX, s_lastY;
 
+static IonWindowId s_lockWin = ION_WINDOW_INVALID;
+static CGPoint s_lockFrom;
+static BOOL    s_lockWarped, s_lockRaw;
+static NSMutableArray<NSArray *> *s_lockAreas;   // each a view and a tracking area taken from it
+
 NSEvent *ionMacPrimaryDown(void) { return s_primaryDown; }
 
 static IonWindowId windowIdForNSWindow(NSWindow *w) {
@@ -187,15 +192,77 @@ static int scrollPhase(NSEventPhase p) {
     }
 }
 
+static BOOL contentPoint(NSWindow *w, NSPoint inWindow, double *px, double *py) {
+    NSView *content = w.contentView;
+    NSPoint p = [content convertPoint:inWindow fromView:nil];
+    double scale = w.backingScaleFactor;
+    *px = p.x * scale;
+    *py = (content.isFlipped ? p.y : content.bounds.size.height - p.y) * scale;
+    return NSPointInRect(p, content.bounds);
+}
+
+int ionWindowIsPointerLocked(IonWindowId winId) {
+    return winId != ION_WINDOW_INVALID && s_lockWin == winId;
+}
+
+// AppKit tells a tracking area of a move as it takes the event off the queue, before the monitor sees it, so
+// a webview's own areas are out of the window while the pointer is locked.
+static void takeMovesFrom(NSView *view) {
+    for (NSTrackingArea *area in view.trackingAreas) {
+        if (!(area.options & NSTrackingMouseMoved)) continue;
+        [s_lockAreas addObject:@[ view, area ]];
+        [view removeTrackingArea:area];
+    }
+    for (NSView *child in view.subviews) takeMovesFrom(child);
+}
+
+void ionWindowUnlockPointer(IonWindowId winId) {
+    if (!ionWindowIsPointerLocked(winId)) return;
+    s_lockWin = ION_WINDOW_INVALID;
+    for (NSArray *taken in s_lockAreas) [(NSView *)taken[0] addTrackingArea:taken[1]];
+    s_lockAreas = nil;
+    if (s_lockWarped) CGWarpMouseCursorPosition(s_lockFrom);
+    // After the warp: it also ends the quarter second a warp holds the pointer still.
+    CGAssociateMouseAndMouseCursorPosition(true);
+    [NSCursor unhide];
+}
+
+int ionWindowLockPointer(IonWindowId winId, int raw) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    NSWindow *w = st ? st->nsWindow : nil;
+    if (w == nil || !w.isKeyWindow || !NSApp.isActive) return ION_LOCK_UNFOCUSED;
+    s_lockRaw = raw != 0;
+    if (ionWindowIsPointerLocked(winId)) return ION_LOCK_OK;
+    s_lockWarped = NO;
+    if (!contentPoint(w, w.mouseLocationOutsideOfEventStream, &s_lastX, &s_lastY)) {
+        // A press lands in the window under the cursor, so the cursor waits over this one.
+        NSView *content = w.contentView;
+        NSPoint middle = [content convertPoint:NSMakePoint(NSMidX(content.bounds), NSMidY(content.bounds)) toView:nil];
+        contentPoint(w, middle, &s_lastX, &s_lastY);
+        NSPoint screen = [w convertPointToScreen:middle];
+        CGEventRef now = CGEventCreate(NULL);
+        s_lockFrom = CGEventGetLocation(now);
+        CFRelease(now);
+        s_lockWarped = YES;
+        CGWarpMouseCursorPosition(CGPointMake(screen.x, NSHeight(NSScreen.screens[0].frame) - screen.y));
+    }
+    s_lastWin = winId;
+    if (CGAssociateMouseAndMouseCursorPosition(false) != kCGErrorSuccess) return ION_LOCK_REFUSED;
+    [NSCursor hide];
+    s_lockAreas = [NSMutableArray array];
+    takeMovesFrom(w.contentView);
+    s_lockWin = winId;
+    return ION_LOCK_OK;
+}
+
 static void handlePointer(NSEvent *e) {
-    IonWindowId win = windowIdForNSWindow(e.window);
+    BOOL locked = s_lockWin != ION_WINDOW_INVALID;
+    IonWindowId win = locked ? s_lockWin : windowIdForNSWindow(e.window);
     if (win == ION_WINDOW_INVALID) return;
-    NSView *content = e.window.contentView;
-    NSPoint p = [content convertPoint:e.locationInWindow fromView:nil];
-    double scale = e.window.backingScaleFactor;
-    double px = p.x * scale;
-    double py = (content.isFlipped ? p.y : content.bounds.size.height - p.y) * scale;
-    BOOL inside = NSPointInRect(p, content.bounds);
+    NSWindow *w = ionMacWindowState(win)->nsWindow;
+    double scale = w.backingScaleFactor;
+    double px = s_lastX, py = s_lastY;
+    BOOL inside = locked || contentPoint(w, e.locationInWindow, &px, &py);
 
     switch (e.type) {
         case NSEventTypeLeftMouseDown:
@@ -222,6 +289,12 @@ static void handlePointer(NSEvent *e) {
         case NSEventTypeLeftMouseDragged:
         case NSEventTypeRightMouseDragged:
         case NSEventTypeOtherMouseDragged: {
+            if (locked) {
+                double dx = s_lockRaw ? CGEventGetDoubleValueField(e.CGEvent, kCGEventUnacceleratedPointerMovementX) : e.deltaX * scale;
+                double dy = s_lockRaw ? CGEventGetDoubleValueField(e.CGEvent, kCGEventUnacceleratedPointerMovementY) : e.deltaY * scale;
+                push(ION_INPUT_MOTION, win, px, py, dx, dy, modsFromEvent(e));
+                break;
+            }
             if (!inside && !s_buttonsDown) return;
             BOOL known = s_lastWin == win;
             push(ION_INPUT_MOTION, win, px, py, known ? px - s_lastX : 0, known ? py - s_lastY : 0, modsFromEvent(e));
@@ -265,8 +338,9 @@ static void installPointerMonitor(void) {
         | NSEventMaskScrollWheel;
     s_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:mask
                                                       handler:^NSEvent *(NSEvent *e) {
+        BOOL locked = s_lockWin != ION_WINDOW_INVALID;
         handlePointer(e);
-        return e;
+        return locked ? nil : e;
     }];
 }
 
@@ -331,6 +405,7 @@ static void installPointerMonitor(void) {
 }
 
 - (void)mouseExited:(NSEvent *)event {
+    if (ionWindowIsPointerLocked(self.win)) return;
     s_lastWin = ION_WINDOW_INVALID;
     push(ION_INPUT_LEAVE, self.win, 0, 0, 0, 0, modsFromEvent(event));
 }
@@ -549,13 +624,17 @@ NSView *ionContentHostCreate(IonWindowId winId, NSWindow *nsWindow) {
     __weak IonContentHost *weak = host;
     void (^refocus)(NSNotification *) = ^(NSNotification *n) { [weak pushFocus]; };
     [nc addObserverForName:NSWindowDidBecomeKeyNotification object:nsWindow queue:main usingBlock:refocus];
-    [nc addObserverForName:NSWindowDidResignKeyNotification object:nsWindow queue:main usingBlock:refocus];
+    [nc addObserverForName:NSWindowDidResignKeyNotification object:nsWindow queue:main usingBlock:^(NSNotification *n) {
+        ionWindowUnlockPointer(winId);
+        refocus(n);
+    }];
 
     [host pushResize];
     return host;
 }
 
 void ionContentHostDestroy(NSView *host) {
+    ionWindowUnlockPointer(((IonContentHost *)host).win);
     [host removeFromSuperview];
 }
 
