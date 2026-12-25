@@ -82,6 +82,10 @@ static void clientToOuter(DWORD style, DWORD exStyle, UINT dpi, int cw, int ch, 
     *oh = r.bottom - r.top;
 }
 
+static DWORD windowedStyle(const IonWinWindow *w) {
+    return w->fullscreen ? w->windowedStyle : (DWORD)GetWindowLongPtrW(w->hwnd, GWL_STYLE);
+}
+
 static int overlaid(const IonWinWindow *w, DWORD style) {
     return w->titleBarOverlay && (style & WS_CAPTION) == WS_CAPTION;
 }
@@ -104,22 +108,89 @@ static void addFrame(const IonWinWindow *w, HWND hwnd, DWORD style, RECT *r) {
 static SIZE outerSize(const IonWinWindow *w, HWND hwnd, int cw, int ch) {
     UINT dpi = GetDpiForWindow(hwnd);
     RECT r = {0, 0, MulDiv(cw > 0 ? cw : 1, (int)dpi, 96), MulDiv(ch > 0 ? ch : 1, (int)dpi, 96)};
-    addFrame(w, hwnd, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), &r);
+    addFrame(w, hwnd, windowedStyle(w), &r);
     return (SIZE){r.right - r.left, r.bottom - r.top};
 }
 
-static void setClientSize(const IonWinWindow *w, HWND hwnd, int cw, int ch) {
+static void setClientSize(IonWinWindow *w, HWND hwnd, int cw, int ch) {
+    if (w->fullscreen) {
+        SIZE size = outerSize(w, hwnd, cw, ch);
+        RECT *r = &w->windowed.rcNormalPosition;
+        SetRect(r, r->left, r->top, r->left + size.cx, r->top + size.cy);
+        w->windowed.showCmd = SW_SHOWNORMAL;
+        return;
+    }
     if (IsZoomed(hwnd) || IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
     SIZE outer = outerSize(w, hwnd, cw, ch);
     SetWindowPos(hwnd, NULL, 0, 0, outer.cx, outer.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-// tao window.rs set_fullscreen, Borderless: the shell lowers the taskbar under a window that covers its monitor.
+// rcNormalPosition is in workspace coordinates (MSDN WINDOWPLACEMENT): offset from the work area of
+// its monitor, so a taskbar on the top or left shifts it against screen coordinates.
+static POINT workspaceOffset(const RECT *r) {
+    MONITORINFO mi = {sizeof mi};
+    if (!GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mi)) return (POINT){0, 0};
+    return (POINT){mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top};
+}
+
+static void setFrameStyle(HWND hwnd, DWORD style) {
+    const DWORD frame = WS_OVERLAPPEDWINDOW | WS_POPUP;
+    DWORD now = (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE);
+    SetWindowLongPtrW(hwnd, GWL_STYLE, (LONG_PTR)((now & ~frame) | (style & frame)));
+}
+
+// The shell lowers the taskbar under a window that covers its monitor.
 static void fillMonitor(HWND hwnd) {
     MONITORINFO mi = {sizeof mi};
     if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return;
     const RECT *r = &mi.rcMonitor;
-    SetWindowPos(hwnd, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+    SetWindowPos(hwnd, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top,
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+// winit event_loop.rs WM_WINDOWPOSCHANGING: whoever moves or sizes a full-screen window (Win+Shift+Arrow, a
+// new scale), it covers the monitor it lands on.
+static void keepOnMonitor(HWND hwnd, WINDOWPOS *pos) {
+    const UINT still = SWP_NOMOVE | SWP_NOSIZE;
+    RECT r;
+    MONITORINFO mi = {sizeof mi};
+    if ((pos->flags & still) == still || !GetWindowRect(hwnd, &r)) return;
+    int x = pos->flags & SWP_NOMOVE ? r.left : pos->x, y = pos->flags & SWP_NOMOVE ? r.top : pos->y;
+    int cx = pos->flags & SWP_NOSIZE ? r.right - r.left : pos->cx, cy = pos->flags & SWP_NOSIZE ? r.bottom - r.top : pos->cy;
+    SetRect(&r, x, y, x + cx, y + cy);
+    if (!GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONULL), &mi)) return;
+    pos->x = mi.rcMonitor.left;
+    pos->y = mi.rcMonitor.top;
+    pos->cx = mi.rcMonitor.right - mi.rcMonitor.left;
+    pos->cy = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    pos->flags &= ~still;
+}
+
+// tao window.rs set_fullscreen, Borderless.
+static void enterFullscreen(IonWinWindow *w) {
+    HWND h = w->hwnd;
+    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    w->windowed.length = sizeof w->windowed;
+    if (!GetWindowPlacement(h, &w->windowed)) return;
+    if (w->showMaximized) w->windowed.showCmd = SW_SHOWMAXIMIZED;
+    w->showMaximized = 0;
+    w->windowedStyle = windowedStyle(w);
+    w->fullscreen = 1;
+    setFrameStyle(h, WS_POPUP);
+    fillMonitor(h);
+}
+
+static void leaveFullscreen(IonWinWindow *w) {
+    HWND h = w->hwnd;
+    WINDOWPLACEMENT back = w->windowed;
+    w->fullscreen = 0;
+    if (!IsWindowVisible(h)) {
+        w->showMaximized = back.showCmd == SW_SHOWMAXIMIZED;
+        back.showCmd = SW_HIDE;
+    }
+    setFrameStyle(h, w->windowedStyle);
+    SetWindowPlacement(h, &back);
+    SetWindowPos(h, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
 // tao event_loop.rs WM_NCCALCSIZE: a pixel left on the edge of an auto-hidden taskbar lets it open.
@@ -238,7 +309,7 @@ static int edgesOfSizing(int side) {
 
 static void decorationSize(const IonWinWindow *w, int *dw, int *dh) {
     RECT r = {0, 0, 0, 0};
-    addFrame(w, w->hwnd, (DWORD)GetWindowLongPtrW(w->hwnd, GWL_STYLE), &r);
+    addFrame(w, w->hwnd, windowedStyle(w), &r);
     *dw = r.right - r.left;
     *dh = r.bottom - r.top;
 }
@@ -336,6 +407,12 @@ static LRESULT CALLBACK ionWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
                 ion_wevt_push(w->id, w->focused ? ION_EVT_FOCUSED : ION_EVT_BLURRED);
             }
             reportFrameWindow(w);
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        case WM_WINDOWPOSCHANGING:
+            if (w->fullscreen) keepOnMonitor(hwnd, (WINDOWPOS *)lParam);
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        case WM_DISPLAYCHANGE:
+            if (w->fullscreen) fillMonitor(hwnd);
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         case WM_SIZE:
             w->minimized = wParam == SIZE_MINIMIZED;
@@ -449,8 +526,7 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
     IonWinWindow *w = allocWindow(label);
     if (w == NULL) return ION_WINDOW_INVALID;
 
-    int fullscreen = (flags & ION_WIN_FULLSCREEN) != 0;
-    DWORD style = frameStyle((flags & ION_WIN_DECORATIONS) != 0 && !fullscreen, (flags & ION_WIN_RESIZABLE) != 0);
+    DWORD style = frameStyle((flags & ION_WIN_DECORATIONS) != 0, (flags & ION_WIN_RESIZABLE) != 0);
     DWORD exStyle = (flags & ION_WIN_ALWAYS_ON_TOP) ? WS_EX_TOPMOST : 0;
     w->resizable = (flags & ION_WIN_RESIZABLE) != 0;
     w->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
@@ -477,8 +553,7 @@ IonWindowId ionCreateWindow(const char *label, const char *title, int width, int
     // The window's own DPI is known only now (a secondary monitor may differ
     // from the system DPI): size the client area again with it.
     if (w->titleBarOverlay) SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    if (fullscreen) fillMonitor(hwnd);
-    else setClientSize(w, hwnd, width > 0 ? width : 1280, height > 0 ? height : 720);
+    setClientSize(w, hwnd, width > 0 ? width : 1280, height > 0 ? height : 720);
     ion_frame_window_open(w->id);
     ionWebView2RegisterDrop(hwnd);
     installCloakHook();
@@ -573,9 +648,42 @@ void ionShowWindow(IonWindowId id) {
 }
 void ionHideWindow(IonWindowId id)     { HWND h = ionWinHwnd(id); if (h) ShowWindow(h, SW_HIDE); }
 void ionMinimizeWindow(IonWindowId id) { HWND h = ionWinHwnd(id); if (h) ShowWindow(h, SW_MINIMIZE); }
-void ionMaximizeWindow(IonWindowId id) { HWND h = ionWinHwnd(id); if (h) ShowWindow(h, SW_MAXIMIZE); }
-void ionUnmaximizeWindow(IonWindowId id) { HWND h = ionWinHwnd(id); if (h && IsZoomed(h)) ShowWindow(h, SW_RESTORE); }
-int  ionWindowIsMaximized(IonWindowId id) { HWND h = ionWinHwnd(id); return h != NULL && IsZoomed(h) ? 1 : 0; }
+
+void ionMaximizeWindow(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL) return;
+    if (w->fullscreen) w->windowed.showCmd = SW_SHOWMAXIMIZED;
+    else ShowWindow(w->hwnd, SW_MAXIMIZE);
+}
+
+void ionUnmaximizeWindow(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL || !ionWindowIsMaximized(id)) return;
+    if (w->fullscreen) w->windowed.showCmd = SW_SHOWNORMAL;
+    else ShowWindow(w->hwnd, SW_RESTORE);
+}
+
+int ionWindowIsMaximized(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL) return 0;
+    return w->fullscreen ? w->windowed.showCmd == SW_SHOWMAXIMIZED : IsZoomed(w->hwnd) != 0;
+}
+
+void ionSetWindowFullscreen(IonWindowId id, int on) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL || w->fullscreen == (on != 0)) return;
+    RECT before, after;
+    GetClientRect(w->hwnd, &before);
+    if (on) enterFullscreen(w);
+    else leaveFullscreen(w);
+    GetClientRect(w->hwnd, &after);
+    if (EqualRect(&before, &after)) ion_wevt_push(id, ION_EVT_RESIZED);
+}
+
+int ionWindowIsFullscreen(IonWindowId id) {
+    IonWinWindow *w = ionWinWindow(id);
+    return w != NULL && w->fullscreen;
+}
 
 // A background process cannot always take the foreground; winit
 // window.rs:1832-1867 synthesises an Alt key press to get the permission.
@@ -607,8 +715,17 @@ void ionSetWindowSize(IonWindowId id, int w, int h) {
 // The outer (frame) top-left, in virtual-screen pixels: winit window.rs:560-585
 // set_outer_position, which also leaves the maximized state.
 void ionSetWindowPosition(IonWindowId id, int x, int y) {
-    HWND h = ionWinHwnd(id);
-    if (h == NULL) return;
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL) return;
+    HWND h = w->hwnd;
+    if (w->fullscreen) {
+        RECT *r = &w->windowed.rcNormalPosition;
+        OffsetRect(r, x - r->left, y - r->top);
+        POINT shift = workspaceOffset(r);
+        OffsetRect(r, -shift.x, -shift.y);
+        w->windowed.showCmd = SW_SHOWNORMAL;
+        return;
+    }
     if (IsZoomed(h)) ShowWindow(h, SW_RESTORE);
     SetWindowPos(h, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -674,7 +791,9 @@ void ionWindowStartDrag(IonWindowId id) {
 
 void ionWindowTitleBarDoubleClick(IonWindowId id) {
     IonWinWindow *w = ionWinWindow(id);
-    if (w != NULL && w->resizable) ShowWindow(w->hwnd, IsZoomed(w->hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+    if (w == NULL || !w->resizable) return;
+    if (ionWindowIsMaximized(id)) ionUnmaximizeWindow(id);
+    else ionMaximizeWindow(id);
 }
 
 void ionWindowSetMaximizeButton(IonWindowId id, int x, int y, int width, int height) {
@@ -686,15 +805,22 @@ void ionSetWindowDecorations(IonWindowId id, int on) {
     IonWinWindow *w = ionWinWindow(id);
     if (w == NULL) return;
     HWND h = w->hwnd;
-    const DWORD frame = WS_OVERLAPPEDWINDOW | WS_POPUP;
-    DWORD old = (DWORD)GetWindowLongPtrW(h, GWL_STYLE);
-    DWORD style = (old & ~frame) | frameStyle(on != 0, w->resizable);
-    if (style == old) return;
+    DWORD style = frameStyle(on != 0, w->resizable);
+    if (w->fullscreen) {
+        int dw, dh, newDw, newDh;
+        decorationSize(w, &dw, &dh);
+        w->windowedStyle = style;
+        decorationSize(w, &newDw, &newDh);
+        w->windowed.rcNormalPosition.right += newDw - dw;
+        w->windowed.rcNormalPosition.bottom += newDh - dh;
+        return;
+    }
+    if (((DWORD)GetWindowLongPtrW(h, GWL_STYLE) & WS_CAPTION) == (style & WS_CAPTION)) return;
     RECT client;
     GetClientRect(h, &client);
     POINT origin = {0, 0};
     ClientToScreen(h, &origin);
-    SetWindowLongPtrW(h, GWL_STYLE, (LONG_PTR)style);
+    setFrameStyle(h, style);
     UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
     RECT r = {origin.x, origin.y, origin.x + client.right, origin.y + client.bottom};
     if (IsZoomed(h) || IsIconic(h)) {
@@ -730,20 +856,19 @@ static BOOL CALLBACK collectWorkArea(HMONITOR monitor, HDC dc, LPRECT clip, LPAR
     return TRUE;
 }
 
-// rcNormalPosition is in workspace coordinates (MSDN WINDOWPLACEMENT): offset from the work area of
-// its monitor, so a taskbar on the top or left shifts it against screen coordinates.
 int ionWindowFrameRead(IonWindowId id) {
     IonWinWindow *w = ionWinWindow(id);
     WINDOWPLACEMENT wp = {sizeof wp};
-    if (w == NULL || !GetWindowPlacement(w->hwnd, &wp)) return 0;
+    if (w == NULL) return 0;
+    if (w->fullscreen) wp = w->windowed;
+    else if (!GetWindowPlacement(w->hwnd, &wp)) return 0;
     RECT r = wp.rcNormalPosition;
-    MONITORINFO mi = {sizeof mi};
-    if (GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi))
-        OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    POINT shift = workspaceOffset(&r);
+    OffsetRect(&r, shift.x, shift.y);
     int dw, dh;
     decorationSize(w, &dw, &dh);
     UINT dpi = GetDpiForWindow(w->hwnd);
-    int maximized = IsZoomed(w->hwnd) || w->showMaximized ||
+    int maximized = ionWindowIsMaximized(id) || w->showMaximized ||
                     (IsIconic(w->hwnd) && (wp.flags & WPF_RESTORETOMAXIMIZED));
     ion_window_frame_store(r.left, r.top, MulDiv(r.right - r.left - dw, 96, (int)dpi),
                            MulDiv(r.bottom - r.top - dh, 96, (int)dpi), maximized);

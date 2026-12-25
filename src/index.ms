@@ -25,7 +25,7 @@ export { onExitRequested, preventExit, quit, ExitRequestedHandler } from "./exit
 export { command, Command } from "./command";
 export {
 	createWindow, closeWindow, getWindow, windowCount, requestSingleInstance, requestX11, defaultOptions,
-	show, hide, focus, minimize, maximize, unmaximize, isMaximized, setMaximizeButtonRect,
+	show, hide, focus, minimize, maximize, unmaximize, isMaximized, setFullscreen, isFullscreen, setMaximizeButtonRect,
 	setTitle, setSize, setPosition, pixelWidth, pixelHeight,
 	setAlwaysOnTop, setDecorations, setWindowContentProtected,
 	setBadgeCount,

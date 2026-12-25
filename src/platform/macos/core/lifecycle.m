@@ -9,6 +9,8 @@ int ionInit(void) {
     if (s_initialized) return 1;
     // SDL otherwise sends SDL_EVENT_QUIT behind a close request on the last window, also one the app holds.
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    // SDL's default takes the menu bar away from a Space the app asked for and keeps it in one the user asked for.
+    SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) return 0;
     s_initialized = 1;
     // Install AFTER SDL_Init so SDL's NSApp delegate setup doesn't override us.

@@ -74,6 +74,19 @@ static void onFocusWidgetChanged(GObject *obj, GParamSpec *pspec, gpointer data)
     ionLinuxUpdateContentFocus((IonLinuxWindowState *)data);
 }
 
+// KWin on Wayland ignores a maximize or restore asked for while the window is full screen, so it waits
+// for the end. The size stays when the window was maximized over the whole monitor, so this tells the app.
+static void onFullscreenChanged(GObject *window, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    IonLinuxWindowState *st = (IonLinuxWindowState *)data;
+    if (!gtk_window_is_fullscreen(GTK_WINDOW(window)) && st->wantMaximized != 0) {
+        if (st->wantMaximized > 0) gtk_window_maximize(GTK_WINDOW(window));
+        else gtk_window_unmaximize(GTK_WINDOW(window));
+        st->wantMaximized = 0;
+    }
+    ion_wevt_push(st->id, ION_EVT_RESIZED);
+}
+
 static void onToplevelState(GObject *surface, GParamSpec *pspec, gpointer data) {
     (void)pspec;
     IonLinuxWindowState *st = (IonLinuxWindowState *)data;
@@ -101,21 +114,23 @@ static void onMap(GtkWidget *window, gpointer data) {
     if (st->wantAbove) ionLinuxX11SetAbove(window, 1);
 }
 
+static gboolean sizedByDesktop(IonLinuxWindowState *st) {
+    return gtk_window_is_maximized(GTK_WINDOW(st->window)) || gtk_window_is_fullscreen(GTK_WINDOW(st->window));
+}
+
 static void applyWantedSize(IonLinuxWindowState *st, int rootW, int rootH) {
-    GtkWindow *win = GTK_WINDOW(st->window);
-    if (st->wantW <= 0 || rootW <= 0 || rootH <= 0 || gtk_window_is_maximized(win) || gtk_window_is_fullscreen(win)) return;
+    if (st->wantW <= 0 || rootW <= 0 || rootH <= 0 || sizedByDesktop(st)) return;
     int outerW = gtk_widget_get_width(st->window), outerH = gtk_widget_get_height(st->window);
     int w = st->wantW + (outerW - rootW), h = st->wantH + (outerH - rootH);
     st->wantW = st->wantH = 0;
-    if (w != outerW || h != outerH) gtk_window_set_default_size(win, w, h);
+    if (w != outerW || h != outerH) gtk_window_set_default_size(GTK_WINDOW(st->window), w, h);
 }
 
 static void onProbeResize(GtkDrawingArea *area, int width, int height, gpointer data) {
     (void)area;
     IonLinuxWindowState *st = (IonLinuxWindowState *)data;
     applyWantedSize(st, width, height);
-    GtkWindow *win = GTK_WINDOW(st->window);
-    if (!gtk_window_is_maximized(win) && !gtk_window_is_fullscreen(win)) {
+    if (!sizedByDesktop(st)) {
         st->normalW = width;
         st->normalH = height;
     }
@@ -168,7 +183,6 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     if (flags & ION_WIN_CENTERED) {
         fprintf(stderr, "[ion] createWindow: Centered ignored, GTK4 cannot place a window; the compositor does\n");
     }
-    if (flags & ION_WIN_FULLSCREEN) gtk_window_fullscreen(GTK_WINDOW(win));
     if (flags & ION_WIN_TRANSPARENT) {
         installTransparentCss();
         gtk_widget_add_css_class(win, "ionTransparent");
@@ -190,6 +204,7 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     g_signal_connect(win, "close-request", G_CALLBACK(onCloseRequest), st);
     g_signal_connect(win, "notify::is-active", G_CALLBACK(onActiveChanged), st);
     g_signal_connect(win, "notify::focus-widget", G_CALLBACK(onFocusWidgetChanged), st);
+    g_signal_connect(win, "notify::fullscreened", G_CALLBACK(onFullscreenChanged), st);
     g_signal_connect(win, "realize", G_CALLBACK(onRealize), st);
     g_signal_connect(win, "map", G_CALLBACK(onMap), st);
     g_signal_connect(probe, "resize", G_CALLBACK(onProbeResize), st);
@@ -363,17 +378,34 @@ void ionMinimizeWindow(IonWindowId id) {
 
 void ionMaximizeWindow(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
-    if (st) gtk_window_maximize(GTK_WINDOW(st->window));
+    if (!st) return;
+    if (gtk_window_is_fullscreen(GTK_WINDOW(st->window))) st->wantMaximized = 1;
+    else gtk_window_maximize(GTK_WINDOW(st->window));
 }
 
 void ionUnmaximizeWindow(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
-    if (st) gtk_window_unmaximize(GTK_WINDOW(st->window));
+    if (!st) return;
+    if (gtk_window_is_fullscreen(GTK_WINDOW(st->window))) st->wantMaximized = -1;
+    else gtk_window_unmaximize(GTK_WINDOW(st->window));
 }
 
 int ionWindowIsMaximized(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
-    return st && gtk_window_is_maximized(GTK_WINDOW(st->window)) ? 1 : 0;
+    if (!st) return 0;
+    return st->wantMaximized != 0 ? st->wantMaximized > 0 : gtk_window_is_maximized(GTK_WINDOW(st->window));
+}
+
+void ionSetWindowFullscreen(IonWindowId id, int on) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (!st) return;
+    if (on) gtk_window_fullscreen(GTK_WINDOW(st->window));
+    else gtk_window_unfullscreen(GTK_WINDOW(st->window));
+}
+
+int ionWindowIsFullscreen(IonWindowId id) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    return st && gtk_window_is_fullscreen(GTK_WINDOW(st->window)) ? 1 : 0;
 }
 
 void ionWindowSetMaximizeButton(IonWindowId id, int x, int y, int width, int height) {
@@ -489,7 +521,7 @@ void ionWindowTitleBarDoubleClick(IonWindowId id) {
 void ionSetWindowDecorations(IonWindowId id, int on) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return;
-    if (gtk_widget_get_mapped(st->window) && gtk_widget_get_width(st->root) > 0) {
+    if (gtk_widget_get_mapped(st->window) && gtk_widget_get_width(st->root) > 0 && !sizedByDesktop(st)) {
         st->wantW = gtk_widget_get_width(st->root);
         st->wantH = gtk_widget_get_height(st->root);
     }
@@ -519,8 +551,8 @@ int ionWindowPixelHeight(IonWindowId id) {
 int ionWindowFrameRead(IonWindowId id) {
     IonLinuxWindowState *st = ionLinuxWindowState(id);
     if (!st) return 0;
-    int w = st->normalW > 0 ? st->normalW : st->wantW, h = st->normalH > 0 ? st->normalH : st->wantH;
-    ion_window_frame_store(0, 0, w, h, gtk_window_is_maximized(GTK_WINDOW(st->window)));
+    int w = st->wantW > 0 ? st->wantW : st->normalW, h = st->wantH > 0 ? st->wantH : st->normalH;
+    ion_window_frame_store(0, 0, w, h, ionWindowIsMaximized(id));
     return 1;
 }
 

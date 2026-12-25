@@ -59,7 +59,6 @@ int  ionRequestX11(void);
 #define ION_WIN_TRANSPARENT    (1 << 3)
 #define ION_WIN_VISIBLE        (1 << 4)
 #define ION_WIN_CENTERED       (1 << 5)
-#define ION_WIN_FULLSCREEN     (1 << 6)
 // A panel (macOS): it takes keyboard focus without activating the app, floats above other
 // windows, and shows on the active Space, over a fullscreen app too, as Electron's
 // type: 'panel' and Ghostty's quick terminal. Windows and Linux create an ordinary window.
@@ -167,6 +166,11 @@ void        ionMinimizeWindow(IonWindowId id);
 void        ionMaximizeWindow(IonWindowId id);
 void        ionUnmaximizeWindow(IonWindowId id);   // nothing on a window that is not maximized
 int         ionWindowIsMaximized(IonWindowId id);
+// Borderless over the window's monitor, on macOS in a Space of its own, as the menu's Enter Full Screen.
+// Meanwhile a size, position or maximize asked for is the windowed one it goes back to, and
+// ionWindowFrameRead and ionWindowIsMaximized answer with it. A hidden window changes once shown.
+void        ionSetWindowFullscreen(IonWindowId id, int on);
+int         ionWindowIsFullscreen(IonWindowId id);
 void        ionSetWindowTitle(IonWindowId id, const char *title);
 void        ionSetWindowSize(IonWindowId id, int width, int height);
 void        ionSetWindowPosition(IonWindowId id, int x, int y);

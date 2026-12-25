@@ -42,6 +42,8 @@ static void passCommandsOn(NSWindow *window) {
     });
 }
 
+static void leftFullscreen(IonWindowId winId);
+
 static const char kMainLabel[] = "main";
 static int s_hadWindow;
 
@@ -123,7 +125,6 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     if (flags & ION_WIN_RESIZABLE)     sdlFlags |= SDL_WINDOW_RESIZABLE;
     if (flags & ION_WIN_ALWAYS_ON_TOP) sdlFlags |= SDL_WINDOW_ALWAYS_ON_TOP;
     if (flags & ION_WIN_TRANSPARENT)   sdlFlags |= SDL_WINDOW_TRANSPARENT;
-    if (flags & ION_WIN_FULLSCREEN)    sdlFlags |= SDL_WINDOW_FULLSCREEN;
     if (!(flags & ION_WIN_DECORATIONS)) sdlFlags |= SDL_WINDOW_BORDERLESS;
     if (!(flags & ION_WIN_VISIBLE))     sdlFlags |= SDL_WINDOW_HIDDEN;
 
@@ -156,6 +157,8 @@ IonWindowId ionCreateWindow(const char *label, const char *title,
     st->titleBarOverlay = (flags & ION_WIN_TITLEBAR_OVERLAY) != 0;
     applyTitleBar(st);
     passCommandsOn(st->nsWindow);
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidExitFullScreenNotification object:st->nsWindow queue:nil
+                                                usingBlock:^(NSNotification *n) { leftFullscreen(winId); }];
     st->host = ionContentHostCreate(winId, st->nsWindow);
 
     IonWindowSlot *slot = ion_registry_get(winId);
@@ -324,18 +327,59 @@ void ionMinimizeWindow(IonWindowId winId) {
     if (st && st->sdlWindow) SDL_MinimizeWindow(st->sdlWindow);
 }
 
+static BOOL fullscreen(IonMacWindowState *st) {
+    return st->inSpace || (SDL_GetWindowFlags(st->sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+static BOOL maximized(IonMacWindowState *st) {
+    return (SDL_GetWindowFlags(st->sdlWindow) & SDL_WINDOW_MAXIMIZED) != 0;
+}
+
 void ionMaximizeWindow(IonWindowId winId) {
     IonMacWindowState *st = ionMacWindowState(winId);
-    if (st && st->sdlWindow) SDL_MaximizeWindow(st->sdlWindow);
+    if (!st || !st->sdlWindow) return;
+    if (fullscreen(st)) st->normalMaximized = 1;
+    else SDL_MaximizeWindow(st->sdlWindow);
 }
 
 int ionWindowIsMaximized(IonWindowId winId) {
     IonMacWindowState *st = ionMacWindowState(winId);
-    return st && st->sdlWindow && (SDL_GetWindowFlags(st->sdlWindow) & SDL_WINDOW_MAXIMIZED) ? 1 : 0;
+    if (!st || !st->sdlWindow) return 0;
+    return fullscreen(st) ? st->normalMaximized : maximized(st);
 }
 
 void ionUnmaximizeWindow(IonWindowId winId) {
-    if (ionWindowIsMaximized(winId)) SDL_RestoreWindow(ionMacWindowState(winId)->sdlWindow);
+    if (!ionWindowIsMaximized(winId)) return;
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (fullscreen(st)) st->normalMaximized = 0;
+    else SDL_RestoreWindow(st->sdlWindow);
+}
+
+void ionSetWindowFullscreen(IonWindowId winId, int on) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (!st || !st->sdlWindow) return;
+    ionMacNoteFrame(winId);
+    SDL_SetWindowFullscreen(st->sdlWindow, on != 0);
+}
+
+int ionWindowIsFullscreen(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    return st && st->sdlWindow && fullscreen(st) ? 1 : 0;
+}
+
+// SDL's windowDidExitFullScreen, which runs before this, sets the style mask from its own flags, without the
+// overlay titlebar. It sends no SDL_EVENT_WINDOW_LEAVE_FULLSCREEN when the window was asked back while it
+// still animated into its Space (examples/fullscreen.ms).
+static void leftFullscreen(IonWindowId winId) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (!st || st->nsWindow == nil) return;
+    st->inSpace = 0;
+    applyTitleBar(st);
+    if (st->normalMaximized != maximized(st)) {
+        if (st->normalMaximized) SDL_MaximizeWindow(st->sdlWindow);
+        else SDL_RestoreWindow(st->sdlWindow);
+    }
+    if (!st->normalMaximized) [st->nsWindow setFrame:st->normalFrame display:YES];
 }
 
 void ionWindowSetMaximizeButton(IonWindowId winId, int x, int y, int width, int height) {
@@ -351,15 +395,29 @@ void ionSetWindowTitle(IonWindowId winId, const char *title) {
 void ionSetWindowSize(IonWindowId winId, int width, int height) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (!st || !st->sdlWindow) return;
-    if (SDL_GetWindowFlags(st->sdlWindow) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(st->sdlWindow);
-    SDL_SetWindowSize(st->sdlWindow, width  > 0 ? width  : 1,
-                                     height > 0 ? height : 1);
+    if (width < 1) width = 1;
+    if (height < 1) height = 1;
+    if (fullscreen(st)) {
+        NSRect *f = &st->normalFrame;
+        CGFloat grow = height - st->normalContent.height;
+        *f = NSMakeRect(f->origin.x, f->origin.y - grow, f->size.width + width - st->normalContent.width, f->size.height + grow);
+        st->normalContent = NSMakeSize(width, height);
+        st->normalMaximized = 0;
+        return;
+    }
+    if (maximized(st)) SDL_RestoreWindow(st->sdlWindow);
+    SDL_SetWindowSize(st->sdlWindow, width, height);
 }
 
 void ionSetWindowPosition(IonWindowId winId, int x, int y) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (!st || st->nsWindow == nil) return;
     CGFloat top = NSScreen.screens[0].frame.size.height - y;
+    if (fullscreen(st)) {
+        st->normalFrame.origin = NSMakePoint(x, top - st->normalFrame.size.height);
+        st->normalMaximized = 0;
+        return;
+    }
     [st->nsWindow setFrameTopLeftPoint:NSMakePoint(x, top)];
 }
 
@@ -443,32 +501,34 @@ static CGFloat primaryHeight(void) {
     return NSScreen.screens[0].frame.size.height;
 }
 
-static BOOL restoredState(NSWindow *w) {
-    return !w.isZoomed && !w.isMiniaturized && !(w.styleMask & NSWindowStyleMaskFullScreen);
-}
-
 void ionMacNoteFrame(IonWindowId winId) {
     IonMacWindowState *st = ionMacWindowState(winId);
-    if (st && st->nsWindow && restoredState(st->nsWindow)) st->normalFrame = st->nsWindow.frame;
+    NSWindow *w = st ? st->nsWindow : nil;
+    if (w == nil) return;
+    if (w.styleMask & NSWindowStyleMaskFullScreen) st->inSpace = 1;
+    if (w.isMiniaturized || fullscreen(st)) return;
+    st->normalMaximized = maximized(st);
+    if (st->normalMaximized) return;
+    st->normalFrame = w.frame;
+    st->normalContent = [w contentRectForFrameRect:w.frame].size;
 }
 
 int ionWindowFrameRead(IonWindowId winId) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (!st || st->nsWindow == nil) return 0;
-    NSWindow *w = st->nsWindow;
-    NSRect f = restoredState(w) || NSIsEmptyRect(st->normalFrame) ? w.frame : st->normalFrame;
-    NSSize content = [w contentRectForFrameRect:f].size;
-    int maximized = w.isZoomed || ((SDL_GetWindowFlags(st->sdlWindow) & SDL_WINDOW_MAXIMIZED) != 0);
+    ionMacNoteFrame(winId);
+    NSRect f = st->normalFrame;
     ion_window_frame_store((int)lround(f.origin.x), (int)lround(primaryHeight() - NSMaxY(f)),
-                           (int)lround(content.width), (int)lround(content.height), maximized);
+                           (int)lround(st->normalContent.width), (int)lround(st->normalContent.height),
+                           ionWindowIsMaximized(winId));
     return 1;
 }
 
-void ionWindowRestoreFrame(IonWindowId winId, int x, int y, int width, int height, int maximized) {
+void ionWindowRestoreFrame(IonWindowId winId, int x, int y, int width, int height, int maximize) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (!st || st->nsWindow == nil) return;
     NSWindow *w = st->nsWindow;
-    if (!restoredState(w) && w.isZoomed) [w zoom:nil];
+    if (maximized(st)) SDL_RestoreWindow(st->sdlWindow);
     NSRect outer = [w frameRectForContentRect:NSMakeRect(0, 0, width > 0 ? width : 1, height > 0 ? height : 1)];
     IonBox areas[16];
     int count = 0;
@@ -482,7 +542,7 @@ void ionWindowRestoreFrame(IonWindowId winId, int x, int y, int width, int heigh
     ionSetWindowSize(winId, (int)lround(content.width), (int)lround(content.height));
     ionSetWindowPosition(winId, box.x, box.y);
     ionMacNoteFrame(winId);
-    if (maximized) SDL_MaximizeWindow(st->sdlWindow);
+    if (maximize) SDL_MaximizeWindow(st->sdlWindow);
 }
 
 // winit window_delegate.rs set_resize_increments_inner: contentResizeIncrements, in points.

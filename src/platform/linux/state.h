@@ -33,6 +33,7 @@ typedef struct {
     int           clientW, clientH;
     int           wantW, wantH;    // requested client size, until the decorations around it are measured
     int           normalW, normalH;
+    int           wantMaximized;   // asked for while full screen: 1 maximize, -1 restore, 0 neither
     GtkCssProvider *background;
     int           pointerKnown;
     double        lastX, lastY;

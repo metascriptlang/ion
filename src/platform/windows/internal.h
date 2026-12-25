@@ -39,6 +39,9 @@ typedef struct IonWinWindow {
     int         cellW, cellH, baseW, baseH;
     int         background;
     int         showMaximized;
+    int         fullscreen;
+    DWORD       windowedStyle;     // what a full-screen window goes back to
+    WINDOWPLACEMENT windowed;
     int         titleBarOverlay;
     int         dragging;      // ionWindowStartDrag posted a caption press the window has not run yet
     RECT        maxButton;     // the app's maximize button, logical pixels of the client area

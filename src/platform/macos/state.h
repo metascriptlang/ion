@@ -19,7 +19,10 @@ typedef struct {
     NSWindow   *nsWindow;
     NSView     *host;      // IonContentHost: the window's input and focus target
     NSPanel    *panel;     // the IonPanel SDL wraps, for a window created with ION_WIN_PANEL
-    NSRect      normalFrame;
+    NSRect      normalFrame;     // while neither maximized nor full screen
+    NSSize      normalContent;
+    int         normalMaximized; // while not full screen
+    int         inSpace;         // from the first sight of its full-screen Space until it has left it
     CALayer    *background;
     int         titleBarOverlay;
 } IonMacWindowState;

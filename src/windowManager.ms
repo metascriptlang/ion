@@ -11,7 +11,7 @@ import {
     ionInit, ionRequestSingleInstance, ionRequestX11, ionCreateWindow, ionCloseWindow, ionWindowCount, ionFindWindow,
     ionShowWindow, ionHideWindow, ionFocusWindow,
     ionWindowTitleBarHeight, ionWindowTitleBarLeading, ionWindowStartDrag, ionWindowTitleBarDoubleClick, ionWindowSetMaximizeButton, ionUnmaximizeWindow, ionWindowIsMaximized, ionSetBadgeCount,
-    ionMinimizeWindow, ionMaximizeWindow,
+    ionMinimizeWindow, ionMaximizeWindow, ionSetWindowFullscreen, ionWindowIsFullscreen,
     ionSetWindowTitle, ionSetWindowSize, ionSetWindowPosition,
     ionSetWindowAlwaysOnTop, ionSetWindowDecorations, ionWindowRequestUserAttention, ionBeep,
     ionSetWindowContentProtected,
@@ -32,7 +32,6 @@ const ION_WIN_ALWAYS_ON_TOP: int32 = 4 as int32;
 const ION_WIN_TRANSPARENT:   int32 = 8 as int32;
 const ION_WIN_VISIBLE:       int32 = 16 as int32;
 const ION_WIN_CENTERED:      int32 = 32 as int32;
-const ION_WIN_FULLSCREEN:    int32 = 64 as int32;
 const ION_WIN_PANEL:         int32 = 128 as int32;
 const ION_WIN_TITLEBAR_OVERLAY: int32 = 256 as int32;
 
@@ -52,8 +51,8 @@ export const WindowEventDestroying:     int32 = 7 as int32;
 
 // ---- Types ----------------------------------------------------------------
 
-// Outer top-left in setPosition's units and client size in setSize's; a maximized window carries the
-// frame it restores to.
+// Outer top-left in setPosition's units and client size in setSize's; a maximized or full-screen window
+// carries the frame it restores to.
 export interface WindowFrame {
     x: int32;
     y: int32;
@@ -127,7 +126,6 @@ function flagsFromOptions(o: WindowOptions): int32 {
     if (o.transparent) f = (f | ION_WIN_TRANSPARENT)   as int32;
     if (o.visible)     f = (f | ION_WIN_VISIBLE)       as int32;
     if (o.center)      f = (f | ION_WIN_CENTERED)      as int32;
-    if (o.fullscreen)  f = (f | ION_WIN_FULLSCREEN)    as int32;
     if (o.panel)       f = (f | ION_WIN_PANEL)         as int32;
     if (o.titleBar === TitleBarOverlay) f = (f | ION_WIN_TITLEBAR_OVERLAY) as int32;
     return f;
@@ -156,7 +154,7 @@ export function createWindow(label: string, options: WindowOptions): Window | nu
     _windowOpened = true;
     if (ionInit() === (0 as int32)) return null as unknown as Window | null;
     const frame = options.frame;
-    const deferShow = options.visible && (frame !== null || options.backgroundColor !== NoBackgroundColor);
+    const deferShow = options.visible && (frame !== null || options.backgroundColor !== NoBackgroundColor || options.fullscreen);
     let flags = flagsFromOptions(options);
     if (deferShow) flags = (flags & ~ION_WIN_VISIBLE) as int32;
     const id = ionCreateWindow(label, options.title, options.width, options.height, flags);
@@ -167,6 +165,7 @@ export function createWindow(label: string, options: WindowOptions): Window | nu
     } else if ((options.x !== (0 as int32) || options.y !== (0 as int32)) && !options.center) {
         ionSetWindowPosition(id, options.x, options.y);
     }
+    if (options.fullscreen) ionSetWindowFullscreen(id, 1 as int32);
     if (deferShow) ionShowWindow(id);
     return { id, label } as Window | null;
 }
@@ -202,6 +201,12 @@ export function maximize(win: Window):           void { ionMaximizeWindow(win.id
 export function unmaximize(win: Window):         void { ionUnmaximizeWindow(win.id); }
 // Read it again on WindowEventResized: the user maximizes a window without the app too.
 export function isMaximized(win: Window):        boolean { return ionWindowIsMaximized(win.id) !== (0 as int32); }
+// Borderless over the window's whole monitor, and back to the size, position and maximized state it had.
+// macOS moves the window to a Space of its own, which takes about a second: size the window before asking.
+// While it is full screen, setSize, setPosition and maximize change what it goes back to.
+export function setFullscreen(win: Window, on: boolean): void { ionSetWindowFullscreen(win.id, on ? (1 as int32) : (0 as int32)); }
+// Read it again on WindowEventResized: the user enters and leaves full screen without the app too.
+export function isFullscreen(win: Window):       boolean { return ionWindowIsFullscreen(win.id) !== (0 as int32); }
 
 export function setTitle(win: Window, title: string):                void { ionSetWindowTitle(win.id, title); }
 export function setSize(win: Window, width: int32, height: int32):   void { ionSetWindowSize(win.id, width, height); }
