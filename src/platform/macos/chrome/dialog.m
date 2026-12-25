@@ -10,12 +10,21 @@
 #import "../../bridge.h"
 #import "../internal.h"
 
+// Outside [NSApp run] AppKit leaves no window with the keys when a modal one closes, so whoever had them
+// gets them back here, as SDL_ShowMessageBox does (SDL_cocoaevents.m windowWillClose: says why).
+static NSModalResponse runModal(id dialog) {
+    NSWindow *key = NSApp.keyWindow;
+    NSModalResponse response = [dialog runModal];
+    if (NSApp.keyWindow == nil && key.isVisible) [key makeKeyWindow];
+    return response;
+}
+
 static msString runOpenPanel(void) {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.canChooseFiles = YES;
     panel.canChooseDirectories = NO;
     panel.allowsMultipleSelection = NO;
-    if ([panel runModal] != NSModalResponseOK) return MS_EMPTY_STRING;
+    if (runModal(panel) != NSModalResponseOK) return MS_EMPTY_STRING;
     return nsStringToMs(panel.URLs.firstObject.path);
 }
 
@@ -30,7 +39,7 @@ msString ionFolderOpen(const char *prompt) {
     panel.canCreateDirectories = YES;
     panel.allowsMultipleSelection = NO;
     panel.prompt = [NSString stringWithUTF8String:prompt] ?: @"";
-    if ([panel runModal] != NSModalResponseOK) return MS_EMPTY_STRING;
+    if (runModal(panel) != NSModalResponseOK) return MS_EMPTY_STRING;
     return nsStringToMs(panel.URLs.firstObject.path);
 }
 
@@ -56,7 +65,7 @@ int ionMessageBoxRun(const char *title, const char *message, int style) {
     NSUInteger count = s_messageButtons.count;
     for (NSString *label in s_messageButtons) [alert addButtonWithTitle:label];
     s_messageButtons = nil;
-    NSModalResponse r = [alert runModal];
+    NSModalResponse r = runModal(alert);
     NSInteger index = r - NSAlertFirstButtonReturn;
     return index >= 0 && (NSUInteger)index < count ? (int)index : ION_MESSAGE_BOX_DISMISSED;
 }
