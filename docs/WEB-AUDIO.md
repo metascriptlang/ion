@@ -36,10 +36,6 @@ cac4715), whose numbered seeks are taken here.
   an AudioBufferSourceNode have none. Natively neither has one.
 - Three minutes of stereo take about 62 MB decoded, which is what a looping AudioBufferSourceNode costs instead.
 - `pause()` cuts at once, as Chrome does; a fade is the gain's.
-- miniaudio 0.11.24, dr_mp3: the cursor counts the silence an encoder puts before the sound and the length does
-  not, so a seek forward lands early by it (1105 frames, 25.1 ms, on three LAME-tagged tracks) and a seek from the
-  start does not. A stream therefore seeks from the start each time. `loadSound` of a file over ten seconds goes
-  through the same call in miniaudio's resource manager; what it does there was read, not run.
 
 ## Traps for the next change
 
