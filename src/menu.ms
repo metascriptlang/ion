@@ -1,6 +1,7 @@
 // The macOS menu bar. setAppMenu replaces Ion's default bar (App, File, Edit, View, Window),
 // now or when the first window opens, and may be called again to replace it. Clicking a
 // MenuItem.action, or pressing its key, sends "menu.click" with the item's id to listen() handlers.
+// The menu that holds MenuRole.Minimize lists the open windows below its items, as the default bar's Window.
 //
 //   setAppMenu([
 //     { title: "", items: [MenuItem.standard(MenuRole.Hide), MenuItem.standard(MenuRole.Quit)] },

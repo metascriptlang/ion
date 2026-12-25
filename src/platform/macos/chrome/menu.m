@@ -134,16 +134,27 @@ static BOOL s_menuInstalled = NO;
 static NSMenu *s_appBar = nil;
 static NSMenu *s_pendingBar = nil;
 static NSMenu *s_pendingSubmenu = nil;
+static NSMenu *s_appWindows = nil;
+static NSMenu *s_pendingWindows = nil;
+
+static void installAppBar(void) {
+    [NSApp setMainMenu:s_appBar];
+    [NSApp setWindowsMenu:s_appWindows];
+}
 
 void ionEnsureMenu(NSString *appName) {
     if (s_menuInstalled) return;
-    [NSApp setMainMenu:s_appBar != nil ? s_appBar : buildMainMenu(appName)];
+    if (s_appBar != nil) installAppBar();
+    else [NSApp setMainMenu:buildMainMenu(appName)];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     s_menuInstalled = YES;
 }
 
+// As SDL's GetApplicationName. NSRunningApplication's localizedName is nil before the first window.
 static NSString *appMenuName(void) {
-    return NSRunningApplication.currentApplication.localizedName;
+    NSString *name = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"]
+        ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"];
+    return name.length > 0 ? name : NSProcessInfo.processInfo.processName;
 }
 
 static NSString *utf8(const char *s) {
@@ -187,6 +198,7 @@ static NSEventModifierFlags modifierMask(int modifiers) {
 int ionMenuBegin(void) {
     s_pendingBar = [[NSMenu alloc] init];
     s_pendingSubmenu = nil;
+    s_pendingWindows = nil;
     return 0;
 }
 
@@ -210,6 +222,7 @@ int ionMenuAddItem(const char *itemId, const char *title, const char *key, int m
 int ionMenuAddRole(int role) {
     NSMenuItem *item = roleItem(role, appMenuName());
     if (item == nil) return ION_MENU_UNKNOWN_ROLE;
+    if (role == ION_MENU_ROLE_MINIMIZE) s_pendingWindows = s_pendingSubmenu;
     [s_pendingSubmenu addItem:item];
     return 0;
 }
@@ -221,8 +234,10 @@ int ionMenuAddSeparator(void) {
 
 int ionMenuCommit(void) {
     s_appBar = s_pendingBar;
+    s_appWindows = s_pendingWindows;
     s_pendingBar = nil;
     s_pendingSubmenu = nil;
-    if (s_menuInstalled) [NSApp setMainMenu:s_appBar];
+    s_pendingWindows = nil;
+    if (s_menuInstalled) installAppBar();
     return 0;
 }
