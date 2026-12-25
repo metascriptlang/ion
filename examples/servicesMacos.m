@@ -95,4 +95,12 @@ void svAnswerAlertAfter(int ms, const char *title) {
     });
 }
 
+void svCancelPanelAfter(int ms) {
+    afterMs(ms, ^{
+        NSWindow *m = NSApp.modalWindow;
+        if ([m isKindOfClass:[NSOpenPanel class]]) [(NSOpenPanel *)m cancel:nil];
+        else [NSApp abortModal];
+    });
+}
+
 const char *svAlertSeen(void) { return s_alertSeen.UTF8String; }

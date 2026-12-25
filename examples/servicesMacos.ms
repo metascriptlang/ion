@@ -1,8 +1,9 @@
 // macOS desktop services: focusContent takes keyboard focus back from a webview, announce posts,
 // share shows a picker that is then dismissed, and messageBox returns the pressed button's index
-// or -1 when aborted. Each is driven and read back through AppKit (servicesMacos.m).
+// or -1 when aborted. After messageBox, openFile and openFolder the window that had the keys has them
+// again. Each is driven and read back through AppKit (servicesMacos.m).
 
-import { focusContent, focusWebview, closeWindow, runLoop, announce, share, messageBox, MessageStyle } from "../src/index";
+import { focusContent, focusWebview, closeWindow, runLoop, announce, share, messageBox, openFile, openFolder, MessageStyle } from "../src/index";
 import { openPage } from "./content/page";
 import { exit } from "std/process";
 
@@ -20,6 +21,7 @@ extern function svShareWindowsSeen(): cstring;
 extern function svShareWindowsLeft(): int32;
 extern function svAnswerAlertAfter(ms: int32, title: cstring): void;
 extern function svAlertSeen(): cstring;
+extern function svCancelPanelAfter(ms: int32): void;
 
 let failures = 0;
 
@@ -58,17 +60,27 @@ function main(): int32 {
 		check(`the share picker appeared (${(svShareWindowsSeen() as string)})`, (svShareWindowsSeen() as string) !== "");
 		check(`and was dismissed (${svShareWindowsLeft()} windows left)`, svShareWindowsLeft() === (0 as int32));
 
+		const keys = svFirstResponderClass() as string;
+		check(`the window has the keys before a dialog (${keys})`, keys !== "nil");
 		svAnswerAlertAfter(500 as int32, "Delete");
 		const pressed = messageBox("Ion services", "Delete the probe file?", ["Keep", "Delete", "Cancel"], MessageStyle.Critical);
 		check(`messageBox returned the pressed 'Delete' as 1 (${index(pressed)}, seen ${(svAlertSeen() as string)})`,
 			pressed.ok && pressed.value === (1 as int32));
 		check(`the alert was critical (2) with the three labels in order (${(svAlertSeen() as string)})`, (svAlertSeen() as string) === "2:Keep|Delete|Cancel");
 
+		check(`and has them again after messageBox (${(svFirstResponderClass() as string)})`, (svFirstResponderClass() as string) === keys);
+
 		svAnswerAlertAfter(500 as int32, "");
 		const aborted = messageBox("Ion services", "Abort me", [], MessageStyle.Info);
 		check(`messageBox closed without a button returned -1 (${index(aborted)}, seen ${(svAlertSeen() as string)})`,
 			aborted.ok && aborted.value === (-1 as int32));
 		check(`no labels gave one OK button, informational (1) (${(svAlertSeen() as string)})`, (svAlertSeen() as string) === "1:OK");
+		svCancelPanelAfter(1000 as int32);
+		openFile();
+		check(`after openFile (${(svFirstResponderClass() as string)})`, (svFirstResponderClass() as string) === keys);
+		svCancelPanelAfter(1000 as int32);
+		openFolder("Use");
+		check(`after openFolder (${(svFirstResponderClass() as string)})`, (svFirstResponderClass() as string) === keys);
 		closeWindow(page.window);
 	}, 5000);
 	runLoop();

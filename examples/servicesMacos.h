@@ -14,6 +14,8 @@ const char *svShareWindowsSeen(void);
 int svShareWindowsLeft(void);
 // After `ms`, presses the modal alert's button titled `title`, or aborts the modal when "".
 void svAnswerAlertAfter(int ms, const char *title);
+// After `ms`, cancels the modal open panel, or aborts whatever else is modal.
+void svCancelPanelAfter(int ms);
 // The modal alert's style and button titles as "style:a|b|c", read when it was answered.
 const char *svAlertSeen(void);
 
