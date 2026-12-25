@@ -199,7 +199,7 @@ static void noteQuitSource(void) {
         snprintf(s_quitSource, sizeof s_quitSource, "%s", s_quitAppleEvent);
         s_quitAppleEvent[0] = 0;
     } else {
-        snprintf(s_quitSource, sizeof s_quitSource, "a quit request with no Apple Event (Cmd+Q, the Quit item, or a close request on the last window)");
+        snprintf(s_quitSource, sizeof s_quitSource, "a quit request with no Apple Event (Cmd+Q or the Quit item)");
     }
 }
 

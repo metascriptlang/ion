@@ -7,6 +7,8 @@
 int ionInit(void) {
     static int s_initialized;
     if (s_initialized) return 1;
+    // SDL otherwise sends SDL_EVENT_QUIT behind a close request on the last window, also one the app holds.
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_Init(SDL_INIT_VIDEO)) return 0;
     s_initialized = 1;
     // Install AFTER SDL_Init so SDL's NSApp delegate setup doesn't override us.
