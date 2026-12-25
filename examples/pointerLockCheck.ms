@@ -40,7 +40,7 @@ const X: int32 = 200 as int32;
 const Y: int32 = 150 as int32;
 const STEP: int32 = 30 as int32;
 const PAGE = "data:text/html,<body><script>for(const t of ['mousedown','mousemove','wheel'])"
-	+ "addEventListener(t,()=>window.__ion__.post('page',t))</script>";
+	+ "addEventListener(t,()=>window.__ion__.post('page',t));window.__ion__.post('page','ready')</script>";
 
 let failures = 0;
 let sumX = 0.0;
@@ -68,8 +68,8 @@ function sleep(ms: number): Promise<void> {
 	return new Promise<void>((resolve) => { setTimeout((): void => { resolve(); }, ms); });
 }
 
-// Too much is as wrong as too little: a correction counted as movement adds up.
-function near(sum: number, asked: number): boolean { return Math.abs(sum - asked) <= Math.abs(asked) * 0.1; }
+// Less than one step of the 120 or 60, so a step lost or counted twice shows.
+function near(sum: number, asked: number): boolean { return Math.abs(sum - asked) <= Math.abs(asked) * 0.006; }
 
 async function pull(win: Window, times: number, dx: int32, dy: int32): Promise<string> {
 	sumX = 0.0;
@@ -97,11 +97,12 @@ async function run(win: Window): Promise<void> {
 	check("the platform moves the cursor for this probe", ppReady(win.id) !== (0 as int32));
 	await sleep(1500);
 
+	for (let i = 0; i < 200 && !pageSaw.includes("ready"); i++) await sleep(50);
 	const refused = lockPointer(other);
 	check(`a window without the focus is refused (${refused.ok ? "locked" : refused.error})`, !refused.ok && refused.error.includes("focus"));
 
 	ppPlace(win.id, X, Y);
-	await sleep(100);
+	await sleep(500);
 	const free = await pull(win, 5, STEP, 0 as int32);
 	const freeX = sumX;
 	check("the webview under the cursor gets the moves", pageSaw.includes("mousemove"));
@@ -126,7 +127,7 @@ async function run(win: Window): Promise<void> {
 	const far = await pull(win, 120, STEP, 0 as int32);
 	check(`past the edge of the screen it goes on (${far})`, near(sumX, 120.0 * perStep) && Math.abs(sumY) < 3.0);
 	const back = await pull(win, 60, -STEP as int32, STEP);
-	check(`and back, and down (${back})`, near(sumX, -60.0 * perDiagonal) && near(sumY, 60.0 * perDiagonal));
+	check(`and back, and down (${back})`, near(sumX, -60.0 * perDiagonal) && Math.abs(sumX + sumY) <= 2.0);
 	check("x and y hold", held);
 	presses = "";
 	ppPrimary(win.id, 1 as int32);
