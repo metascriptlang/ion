@@ -104,42 +104,52 @@ void ionLinuxX11MovePointer(GtkWidget *window, int dx, int dy) {
 static int s_xinput;
 
 // Each valuator set in the mask has its value, packed: 0 and 1 are the movement (winit event_processor.rs).
-static gboolean onRawMotion(GdkDisplay *display, gpointer event, gpointer data) {
-    (void)display;
-    IonLinuxWindowState *st = (IonLinuxWindowState *)data;
-    const XGenericEventCookie *c = &((XEvent *)event)->xcookie;
-    if (c->type != GenericEvent || c->extension != s_xinput || c->evtype != XI_RawMotion || c->data == NULL) return FALSE;
-    const XIRawEvent *raw = (const XIRawEvent *)c->data;
-    if (raw->deviceid != raw->sourceid) return FALSE;
+// From the devices themselves: the master pointer's raw motion comes twice while it is grabbed with
+// owner_events (the server's dix/events.c DeliverRawEvent).
+static void addRawMotion(IonLinuxWindowState *st, const XIRawEvent *raw) {
+    if (raw->deviceid != raw->sourceid) return;
     const double *value = raw->raw_values;
     for (int axis = 0; axis < 2 && axis < raw->valuators.mask_len * 8; axis++)
         if (XIMaskIsSet(raw->valuators.mask, axis)) st->raw[axis] += *value++;
+}
+
+static gboolean onLockedEvent(GdkDisplay *display, gpointer event, gpointer data) {
+    (void)display;
+    IonLinuxWindowState *st = (IonLinuxWindowState *)data;
+    const XGenericEventCookie *c = &((XEvent *)event)->xcookie;
+    if (c->type != GenericEvent || c->extension != s_xinput || c->data == NULL) return FALSE;
+    if (c->evtype == XI_RawMotion) addRawMotion(st, (const XIRawEvent *)c->data);
+    if (c->evtype == XI_ButtonPress) {
+        const XIDeviceEvent *press = (const XIDeviceEvent *)c->data;
+        ionLinuxLockedWheel(st, press->detail, (unsigned)press->mods.effective);
+    }
     return FALSE;
 }
 
-// From the devices themselves. The master pointer's raw motion comes twice while it is grabbed with
-// owner_events (the server's dix/events.c DeliverRawEvent). GDK has a mask of its own for XIAllDevices.
-void ionLinuxX11RawMotion(IonLinuxWindowState *st, int on) {
-    Display *dpy = xDisplayOf(st->window);
-    GdkDisplay *display = gtk_widget_get_display(st->window);
+// GDK has a mask of its own on the root for XIAllDevices, which stays.
+static void selectRawMotion(Display *dpy, int on) {
     Window root = DefaultRootWindow(dpy);
     unsigned char bits[XIMaskLen(XI_LASTEVENT)] = {0};
     XIEventMask mask = {XIAllDevices, sizeof bits, bits};
-    int event, error, count = 0;
-    XQueryExtension(dpy, "XInputExtension", &s_xinput, &event, &error);
+    int count = 0;
     XIEventMask *selected = XIGetSelectedEvents(dpy, root, &count);
     for (int i = 0; i < count; i++)
         if (selected[i].deviceid == XIAllDevices) memcpy(bits, selected[i].mask, MIN(selected[i].mask_len, (int)sizeof bits));
     if (selected != NULL) XFree(selected);
-    st->raw[0] = st->raw[1] = 0;
-    if (on) {
-        XISetMask(bits, XI_RawMotion);
-        g_signal_connect(display, "xevent", G_CALLBACK(onRawMotion), st);
-    } else {
-        XIClearMask(bits, XI_RawMotion);
-        g_signal_handlers_disconnect_by_func(display, G_CALLBACK(onRawMotion), st);
-    }
+    if (on) XISetMask(bits, XI_RawMotion);
+    else XIClearMask(bits, XI_RawMotion);
     XISelectEvents(dpy, root, &mask, 1);
+}
+
+void ionLinuxX11WatchLock(IonLinuxWindowState *st, int on) {
+    Display *dpy = xDisplayOf(st->window);
+    GdkDisplay *display = gtk_widget_get_display(st->window);
+    int event, error;
+    XQueryExtension(dpy, "XInputExtension", &s_xinput, &event, &error);
+    st->raw[0] = st->raw[1] = 0;
+    if (on) g_signal_connect(display, "xevent", G_CALLBACK(onLockedEvent), st);
+    else g_signal_handlers_disconnect_by_func(display, G_CALLBACK(onLockedEvent), st);
+    if (st->lockRaw) selectRawMotion(dpy, on);
 }
 
 void ionLinuxX11ReleasePointer(GtkWidget *window, int x, int y) {
