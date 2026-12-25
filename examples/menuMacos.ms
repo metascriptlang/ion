@@ -11,6 +11,7 @@ when (macos) {
 @include("./inputProbeMacos.h");
 
 extern function ipActivate(root: Ptr<void>): void;
+extern function ipMenuEnabled(menu: cstring, title: cstring): int32;
 extern function ipKey(root: Ptr<void>, keyCode: int32, chars: cstring, bare: cstring, mods: int32): void;
 
 const KEY_W: int32 = 0x0D as int32;
@@ -35,6 +36,10 @@ function open(label: string): Window {
 	return created as Window;
 }
 
+function listsWindow(label: string): boolean {
+	return ipMenuEnabled("Window", `Ion menu ${label}`) !== (-1 as int32);
+}
+
 function commandW(win: Window): void {
 	ipActivate(windowRoot(win));
 	ipKey(windowRoot(win), KEY_W, "w", "w", ION_MOD_SUPER);
@@ -42,8 +47,9 @@ function commandW(win: Window): void {
 
 function appBar(): Submenu[] {
 	return [
-		{ title: "", items: [MenuItem.standard(MenuRole.Hide), MenuItem.separator(), MenuItem.standard(MenuRole.Quit)] },
+		{ title: "", items: [MenuItem.standard(MenuRole.About), MenuItem.standard(MenuRole.Hide), MenuItem.separator(), MenuItem.standard(MenuRole.Quit)] },
 		{ title: "File", items: [MenuItem.action("close_window", "Close Window", "w", ModCmd)] },
+		{ title: "Window", items: [MenuItem.standard(MenuRole.Minimize)] },
 	];
 }
 
@@ -73,12 +79,15 @@ function main(): int32 {
 			check(`Cmd+W on the app bar delivers menu.click close_window (${clicks})`, clicks === "close_window;");
 			check(`menu.click comes from no webview (${clickWebview})`, clickWebview === (-1 as int32));
 			check(`the window stays open (${windowCount()} windows)`, windowCount() === (2 as int32));
+			check("the About item names the program", ipMenuEnabled("", "About menuMacos") !== (-1 as int32));
+			check("the Window menu lists the open windows", listsWindow("main") && listsWindow("second"));
 			closeWindow(second);
 			closeWindow(main);
 			return;
 		}
 		check(`Cmd+W on Ion's default bar closes the key window (${windowCount()} left)`, windowCount() === (1 as int32));
 		check("app bar declared", declared(appBar()));
+		check("its Window menu lists the open window and not the closed one", listsWindow("main") && !listsWindow("second"));
 		commandW(main);
 	});
 	after(2400, (): void => {
