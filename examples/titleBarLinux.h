@@ -19,5 +19,7 @@ void tlDoubleClickSetting(const char *action);
 int tlFakePointer(void);
 // Screen position; button 0 moves only, 1 then presses, 2 then releases.
 void tlPointer(int x, int y, int button);
+void tlPointerBy(int dx, int dy);
+void tlPrimary(int down);
 
 #endif

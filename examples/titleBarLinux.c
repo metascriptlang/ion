@@ -49,7 +49,7 @@ void tlDoubleClickSetting(const char *action) {
     g_object_set(gtk_settings_get_default(), "gtk-titlebar-double-click", action, NULL);
 }
 
-enum { FAKE_AUTHENTICATE = 0, FAKE_BUTTON = 2, FAKE_MOTION_ABSOLUTE = 9 };
+enum { FAKE_AUTHENTICATE = 0, FAKE_MOTION = 1, FAKE_BUTTON = 2, FAKE_MOTION_ABSOLUTE = 9 };
 static const struct wl_interface *s_plain[3];
 static const struct wl_message s_requests[] = {
     {"authenticate", "ss", s_plain}, {"pointer_motion", "ff", s_plain}, {"button", "uu", s_plain}, {"axis", "uf", s_plain},
@@ -78,9 +78,19 @@ int tlFakePointer(void) {
     return wl_display_roundtrip(s_wayland) >= 0 ? 1 : 0;
 }
 
-void tlPointer(int x, int y, int button) {
+void tlPrimary(int down) {
     const uint32_t left = 0x110;
+    wl_proxy_marshal_flags(s_fake, FAKE_BUTTON, NULL, 3, 0, left, down ? 1u : 0u);
+    wl_display_roundtrip(s_wayland);
+}
+
+void tlPointer(int x, int y, int button) {
     wl_proxy_marshal_flags(s_fake, FAKE_MOTION_ABSOLUTE, NULL, 3, 0, wl_fixed_from_int(x), wl_fixed_from_int(y));
-    if (button != 0) wl_proxy_marshal_flags(s_fake, FAKE_BUTTON, NULL, 3, 0, left, button == 1 ? 1u : 0u);
+    if (button != 0) tlPrimary(button == 1);
+    wl_display_roundtrip(s_wayland);
+}
+
+void tlPointerBy(int dx, int dy) {
+    wl_proxy_marshal_flags(s_fake, FAKE_MOTION, NULL, 3, 0, wl_fixed_from_int(dx), wl_fixed_from_int(dy));
     wl_display_roundtrip(s_wayland);
 }
