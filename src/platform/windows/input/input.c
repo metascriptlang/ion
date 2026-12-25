@@ -440,26 +440,43 @@ static void leaveMessage(IonWinWindow *w, DWORD area) {
     if (GetCapture() != w->hwnd) pushPointer(w->id, ION_INPUT_LEAVE, w->lastX, w->lastY, 0, 0);
 }
 
-// The cursor waits in the middle of the content, clipped to it, so that no motion ends at an edge of the
-// screen or over another window.
-void ionWinHoldPointer(IonWinWindow *w) {
+static RECT clientOnScreen(const IonWinWindow *w) {
     RECT rc;
     GetClientRect(w->hwnd, &rc);
     MapWindowPoints(w->hwnd, NULL, (POINT *)&rc, 2);
-    ClipCursor(&rc);
-    SetCursorPos((rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2);
-    GetCursorPos(&w->lockAt);
+    return rc;
 }
 
-// Chromium's render_widget_host_view_event_handler.cc: the movement of the cursor itself, which Windows
-// has accelerated, and the cursor back in the middle.
+static void toMiddle(IonWinWindow *w, const RECT *rc) {
+    w->lockAt = (POINT){ (rc->left + rc->right) / 2, (rc->top + rc->bottom) / 2 };
+    SetCursorPos(w->lockAt.x, w->lockAt.y);
+}
+
+// The cursor stays over the content, so that no motion ends at an edge of the screen or over another window.
+void ionWinHoldPointer(IonWinWindow *w) {
+    RECT rc = clientOnScreen(w);
+    ClipCursor(&rc);
+    toMiddle(w, &rc);
+}
+
+// A quarter and not Chromium's 15%: the clip cuts a movement longer than what is left to the edge.
+static int nearEdge(const RECT *rc, POINT p) {
+    int x = (rc->right - rc->left) / 4, y = (rc->bottom - rc->top) / 4;
+    return p.x < rc->left + x || p.x > rc->right - x || p.y < rc->top + y || p.y > rc->bottom - y;
+}
+
+// Chromium's render_widget_host_view_event_handler.cc: the movement of the cursor itself, which Windows has
+// accelerated, and the cursor back in the middle only near an edge. When each motion put it back, a step of
+// some hundred was lost or came twice.
 static void lockedMotion(IonWinWindow *w) {
     POINT now;
-    if (!GetCursorPos(&now)) return;
+    if (w->lockRaw || !GetCursorPos(&now)) return;
     int dx = now.x - w->lockAt.x, dy = now.y - w->lockAt.y;
     if (dx == 0 && dy == 0) return;
-    ionWinHoldPointer(w);
-    if (!w->lockRaw) pushPointer(w->id, ION_INPUT_MOTION, w->lastX, w->lastY, dx, dy);
+    RECT rc = clientOnScreen(w);
+    if (nearEdge(&rc, now)) toMiddle(w, &rc);
+    else w->lockAt = now;
+    pushPointer(w->id, ION_INPUT_MOTION, w->lastX, w->lastY, dx, dy);
 }
 
 // winit event_loop.rs handle_raw_input: relative devices only. A remote desktop sends positions, and gives none.
