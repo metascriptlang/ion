@@ -168,6 +168,7 @@ const result = await window.ion.call("greet", { name: "Sơn" });
 | `exit` | `onExitRequested`, `preventExit`: Cmd+Q, the Quit item or a quit Apple Event asks the handlers before the loop ends (macOS); `quit()` asks them from code, as Tauri's `AppHandle::exit` (every platform) |
 | `webview` | `createWebview`, `webviewNode`, `setWebviewBounds`, `forwardPointer`, `focusWebview`, `navigate`, `evalJs`, `emit`, `emitTo`, `emitAll` |
 | `input` | `onPointer`, `onKey`, `onText`, `onImePreedit`, `onFocus`, `onResize`, `onFrame` |
+| `pointerLock` | `lockPointer`, `unlockPointer`, `isPointerLocked`: the cursor is hidden and held, and a drag goes on past the edge of the screen as `dx` and `dy`; `unadjustedMovement` gives the mouse's own counts. Linux needs `requestX11` |
 | `ipc` | `listen`, `messageWebviewId`, `runLoop`, `loopEndReason` (why the last `runLoop` returned: the last window closed, a signal, `quit()`, or a quit request and on macOS its sender) (and `Handler` type) |
 | `window` | `resourcePath`, `resourceUrl`, `readResource` (the bytes of a bundled file; the one way to read an asset on Android) |
 | `command` | `command` (and `Command` type) |
