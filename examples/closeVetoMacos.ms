@@ -1,6 +1,7 @@
 // A close and a quit the app holds: a title-bar close (performClose:, the button's path) and
 // Cmd+Q stay held while the handlers prevent them, the app then closes a held window itself,
-// and a close nobody prevents still closes the window and ends the loop with the last one.
+// a held close of the last window asks for no exit, and a close nobody prevents still closes
+// the window and ends the loop with the last one.
 
 import {
 	createWindow, defaultOptions, windowRoot, getWindow, closeWindow, windowCount, runLoop,
@@ -66,14 +67,19 @@ function main(): int32 {
 	}, 1900);
 	setTimeout((): void => {
 		check("the app closes the held window itself", getWindow("main") === null && windowCount() === (1 as int32));
+		probeUserClose(windowRoot(second));
+	}, 2300);
+	setTimeout((): void => {
+		check(`a held close of the last window asks for no exit (close ${closeRequests}, exit ${exitRequests})`,
+			closeRequests === 2 && exitRequests === 1 && windowCount() === (1 as int32));
 		holdClose = false;
 		holdExit = false;
 		probeUserClose(windowRoot(second));
-	}, 2300);
+	}, 2800);
 
 	runLoop();
 	check(`a close nobody prevents closes the last window and ends the loop (requests ${closeRequests})`,
-		destroyedSecond && closeRequests === 2);
+		destroyedSecond && closeRequests === 3 && exitRequests === 1);
 	console.log(`closeVetoMacos: loopEndReason() is '${loopEndReason()}'`);
 	console.log(failures === 0 ? "closeVetoMacos: all PASS" : `closeVetoMacos: ${failures} FAIL`);
 	return failures === 0 ? 0 : 1;
