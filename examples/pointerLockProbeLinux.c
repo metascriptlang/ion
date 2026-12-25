@@ -44,3 +44,4 @@ void ppMoveBy(int window, int dx, int dy) { (void)window; tlPointerBy(dx, dy); }
 int ppCounted(int step) { return step; }
 
 void ppPrimary(int window, int down) { (void)window; tlPrimary(down); }
+void ppWheelUp(int window) { (void)window; tlWheelUp(); }

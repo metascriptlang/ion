@@ -68,3 +68,6 @@ void ppMoveBy(int window, int dx, int dy) {
 void ppPrimary(int window, int down) {
     postMouse(window, down ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp, 0, 0);
 }
+
+void ipScroll(void *root, int x, int y, int unitPixels, int down, int right, int mods);
+void ppWheelUp(int window) { ipScroll(ionWindowRoot(window), 100, 75, 0, -1, 0, 0); }

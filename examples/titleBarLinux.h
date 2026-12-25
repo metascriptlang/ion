@@ -21,5 +21,7 @@ int tlFakePointer(void);
 void tlPointer(int x, int y, int button);
 void tlPointerBy(int dx, int dy);
 void tlPrimary(int down);
+// One notch of a wheel, away from the user: XWayland counts 10 of the axis as one.
+void tlWheelUp(void);
 
 #endif

@@ -1,18 +1,20 @@
 // Pointer lock driven and read back natively (pointerLockProbe.h says how each platform moves the cursor):
 // movement goes on past the edge of the screen and means the same as unlocked, x and y hold, a webview under
 // the cursor gets nothing, the cursor comes back, and losing the focus ends the lock for good.
+// LOCK_WAYLAND=1 only asks for the lock without X11 and wants the refusal.
 // Linux: KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --xwayland --exit-with-session out/debug/pointerLockCheck
 
 import {
 	createWindow, closeWindow, defaultOptions, focus, hide, show, runLoop, requestX11, windowRoot, commit, listen,
-	createWebview, webviewNode, setWebviewBounds, forwardPointer, PointerMove, lockPointer, unlockPointer, isPointerLocked,
+	createWebview, webviewNode, setWebviewBounds, forwardPointer, PointerMove, PointerWheel, lockPointer, unlockPointer, isPointerLocked,
 	onPointer, onFocus, PointerEvent, PointerKind, Webview, Window,
 } from "../src/index";
 import { contentAttach, contentMove } from "./content/content";
-import { exit } from "std/process";
+import { env, exit } from "std/process";
 
 when (macos) {
 	@compile("./pointerLockProbe.m", "-fobjc-arc");
+	@compile("./inputProbeMacos.m", "-fobjc-arc");
 }
 when (windows) {
 	@compile("./pointerLockProbeWindows.c");
@@ -31,6 +33,7 @@ extern function ppCursorHidden(): int32;
 extern function ppPlace(window: int32, x: int32, y: int32): void;
 extern function ppMoveBy(window: int32, dx: int32, dy: int32): void;
 extern function ppPrimary(window: int32, down: int32): void;
+extern function ppWheelUp(window: int32): void;
 extern function ppCounted(step: int32): int32;
 
 const X: int32 = 200 as int32;
@@ -44,6 +47,7 @@ let sumX = 0.0;
 let sumY = 0.0;
 let held = true;
 let presses = "";
+let turns = "";
 let pageSaw = "";
 let page: Webview | null = null;
 let lockedAtBlur = "none";
@@ -130,6 +134,13 @@ async function run(win: Window): Promise<void> {
 	ppPrimary(win.id, 0 as int32);
 	await sleep(200);
 	check(`a press and its release arrive there (${presses})`, presses === `down ${X},${Y};up ${X},${Y};`);
+	turns = "";
+	for (let i = 0; i < 3; i++) {
+		ppWheelUp(win.id);
+		await sleep(50);
+	}
+	await sleep(200);
+	check(`so does every notch of the wheel (${turns})`, turns === `up ${X},${Y};`.repeat(3));
 	check(`the webview under the cursor got nothing ('${pageSaw}')`, pageSaw === "");
 
 	check("asked for the device's own counts it stays locked", lockPointer(win, { unadjustedMovement: true }).ok && isPointerLocked(win));
@@ -150,8 +161,9 @@ async function run(win: Window): Promise<void> {
 	ppPlace(win.id, X, Y);
 	pageSaw = "";
 	await pull(win, 5, STEP, 0 as int32);
-	await sleep(200);
-	check("and the webview gets the moves again", pageSaw.includes("mousemove"));
+	ppWheelUp(win.id);
+	await sleep(300);
+	check("and the webview gets the moves and the wheel again", pageSaw.includes("mousemove") && pageSaw.includes("wheel"));
 	ppPlace(win.id, X, Y);
 	await sleep(200);
 
@@ -180,12 +192,24 @@ async function run(win: Window): Promise<void> {
 	closeWindow(other);
 }
 
-requestX11();
+async function onWayland(win: Window): Promise<void> {
+	await sleep(1500);
+	const refused = lockPointer(win);
+	check(`Wayland is refused by name (${refused.ok ? "locked" : refused.error})`, !refused.ok && refused.error.includes("Wayland") && !isPointerLocked(win));
+	closeWindow(win);
+}
+
+const wayland = env.get("LOCK_WAYLAND") === "1";
+if (!wayland) requestX11();
 const win = open("main");
 listen((name: string, payload: string): void => { if (name === "page") pageSaw += payload + ";"; });
 onPointer((e: PointerEvent): void => {
 	if (e.window !== win.id) return;
 	if (e.kind === PointerKind.Button) presses += `${e.pressed ? "down" : "up"} ${e.x},${e.y};`;
+	if (e.kind === PointerKind.Wheel) {
+		turns += `${e.dy > 0.0 ? "up" : "down"} ${e.x},${e.y};`;
+		if (page !== null) forwardPointer(page, PointerWheel, e.x, e.y, 0 as int32, e.dy);
+	}
 	if (e.kind !== PointerKind.Motion) return;
 	sumX += e.dx;
 	sumY += e.dy;
@@ -198,7 +222,8 @@ onFocus((window: int32, focused: boolean): void => {
 	if (focused) lockedAtFocus = `${isPointerLocked(win)}`;
 	else lockedAtBlur = `${isPointerLocked(win)}`;
 });
-run(win);
+if (wayland) onWayland(win);
+else run(win);
 runLoop();
 console.log(failures === 0 ? "pointerLockCheck: all PASS" : `pointerLockCheck: ${failures} FAIL`);
 exit(failures === 0 ? 0 : 1);

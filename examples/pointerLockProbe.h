@@ -16,5 +16,7 @@ void ppMoveBy(int window, int dx, int dy);
 // What a device that moved the cursor by `step` through ppMoveBy has counted.
 int ppCounted(int step);
 void ppPrimary(int window, int down);
+// One notch away from the user, over a point of the content.
+void ppWheelUp(int window);
 
 #endif

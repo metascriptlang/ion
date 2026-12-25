@@ -52,3 +52,11 @@ void ppMoveBy(int window, int dx, int dy) {
 int ppCounted(int step) { return step; }
 
 void ppPrimary(int window, int down) { (void)window; press(down); }
+
+void ppWheelUp(int window) {
+    (void)window;
+    INPUT in = { INPUT_MOUSE };
+    in.mi.mouseData = WHEEL_DELTA;
+    in.mi.dwFlags = MOUSEEVENTF_WHEEL;
+    SendInput(1, &in, sizeof in);
+}
