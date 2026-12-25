@@ -135,10 +135,8 @@ static void decodeBlock(Media *m) {
 	atomic_store(&m->written, written + 1);
 }
 
-// From the start each time: dr_mp3 going forward lands early by the silence an encoder puts before the sound.
 static void seekFile(Media *m) {
 	m->at = (ma_uint64)llround(fmin(atomic_load(&m->target), atomic_load(&m->duration)) * m->fileRate);
-	ma_decoder_seek_to_pcm_frame(&m->decoder, 0);
 	ma_decoder_seek_to_pcm_frame(&m->decoder, m->at);
 	ma_resampler_reset(&m->resampler);
 }
