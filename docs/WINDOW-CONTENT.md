@@ -102,8 +102,9 @@ warm-up, a D3D11 clear plus `Present(1)` per frame:
 | continuous, cloaked 5 s by `DWMWA_CLOAK` | — | 0 frames (801 with the hook removed) |
 
 **macOS tick source.** A `CADisplayLink` from the content host of the first visible window
-(`macos/core/frame.m`), as Linux ticks from GTK's frame clock, runs only while a window is due a
-frame. Its callback fires only while the Cocoa run loop runs, so `ionPollEvent` pumps on every
+(`macos/core/frame.m`), as Linux ticks from GTK's frame clock, runs while a window is due a
+frame and pauses 12 ticks after the last one, because a link made for each frame of a pan gave them
+unevenly (`examples/frameOnDemandMacos.ms`). Its callback fires only while the Cocoa run loop runs, so `ionPollEvent` pumps on every
 turn and takes the tick before a wake; returning a pending wake before the pump starved the
 frames (66 of 240 under a wake flood). The callback nudges the loop's wait like every other
 producer (`macos/webview/poll.m`). A window covered by other windows counts as not visible
