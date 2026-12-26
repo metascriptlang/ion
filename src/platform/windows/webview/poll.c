@@ -228,7 +228,7 @@ static void startWatcher(void) {
     if (s_mscReady != NULL) return;
     s_mscReady = CreateEventW(NULL, FALSE, FALSE, NULL);
     s_mscDrained = CreateEventW(NULL, FALSE, FALSE, NULL);
-    HANDLE thread = CreateThread(NULL, 0, mscWatcher, msGetDispatcher()->iocp, 0, NULL);
+    HANDLE thread = CreateThread(NULL, 0, mscWatcher, msGetDispatcherIocp(), 0, NULL);
     if (s_mscReady == NULL || s_mscDrained == NULL || thread == NULL) {
         fprintf(stderr, "[ion] msc watcher: start failed (%lu)\n", GetLastError());
         abort();
