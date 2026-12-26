@@ -10,6 +10,7 @@ import http.server, os, queue, shutil, subprocess, sys, tempfile, threading
 TOLERANCE = 0.00002
 MSC = os.environ.get("MSC", "msc")
 CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+NO_WINDOWS_LOGON = '{"password_manager":{"os_password_blank":false,"os_password_last_changed":"99999999999999999"}}'
 live, wasm = "live" in sys.argv[1:], "emcc" in sys.argv[1:]
 SOURCE = "examples/webAudioLive.ms" if live else "examples/webAudioScenes.ms"
 PAGE = b"""<!doctype html><meta charset=utf-8><script>
@@ -44,6 +45,7 @@ def inChrome(files):
 	server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 	threading.Thread(target=server.serve_forever, daemon=True).start()
 	with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+		with open(os.path.join(profile, "Local State"), "w") as state: state.write(NO_WINDOWS_LOGON)
 		page = subprocess.Popen([CHROME, "--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", f"--user-data-dir={profile}", f"http://127.0.0.1:{server.server_port}/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 		try:
 			return heard.get(timeout=50).splitlines()
