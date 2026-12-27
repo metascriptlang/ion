@@ -215,7 +215,10 @@ int ionMediaRender(Media *m, float out[2][QUANTUM], int wait) {
 		atomic_store(&m->heard, ends ? atomic_load(&m->duration) : b->end);
 		atomic_store(&m->heardSeek, asked);
 		atomic_store(&m->read, read + 1);
-		if (ends) atomic_store(&m->ended, play);
+		if (ends) {
+			atomic_store(&m->ended, play);
+			ionWebEndsTell();
+		}
 		return m->channels;
 	}
 }

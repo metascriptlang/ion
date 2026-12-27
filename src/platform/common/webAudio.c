@@ -472,6 +472,7 @@ static float between(const Samples *s, int c, double at, int looping, double loo
 static void finish(Node *n) {
 	n->scheduled = 0;
 	atomic_store(&n->ended, 1);
+	ionWebEndsTell();
 }
 
 static void renderSource(Context *ctx, Node *n) {

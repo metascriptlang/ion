@@ -26,7 +26,7 @@ import {
 	ionWebSamples, ionWebSamplesChannels, ionWebSamplesFrames, ionWebSamplesRate, dropSamples, channelData, withChannels,
 	ionWebNode, ionWebConnect, ionWebDisconnect, dropNode, ionWebField, ionWebParam, ionWebParamSet, ionWebParamValue,
 	ionWebSourceSamples, ionWebSourceStart, ionWebSourceStop, ionWebSourceEnded,
-	WebMedia, openMedia, dropMedia, mediaError, playMedia, ionWebMediaNode, ionWebMediaClose, ionWebMediaPause,
+	WebMedia, openMedia, dropMedia, mediaError, playMedia, hearEnds, hearNoMore, ionWebMediaNode, ionWebMediaClose, ionWebMediaPause,
 	ionWebMediaState, ionWebMediaLoop, ionWebMediaSeek, ionWebMediaTime, ionWebMediaDuration,
 	changeState, decodeSamples, OfflineRun,
 } from "./webAudioNative";
@@ -237,14 +237,13 @@ export class StereoPannerNode extends AudioNode {
 
 type Playing = AudioBufferSourceNode | AudioElement;
 
-// Playing with an `onended` to call, asked once a tick while there are any.
+// Playing with an `onended` to call.
 let _awaited: Playing[] = [];
-let _asking: number = 0;
 
 function awaitEnd(source: Playing): void {
 	if (_awaited.includes(source)) return;
 	_awaited.push(source);
-	if (_awaited.length === 1) _asking = setInterval(askEnded, 16);
+	hearEnds(askEnded);
 }
 
 function askEnded(): void {
@@ -256,7 +255,7 @@ function askEnded(): void {
 function awaitNoMore(source: Playing): void {
 	if (!_awaited.includes(source)) return;
 	_awaited = _awaited.filter((other: Playing): boolean => other !== source);
-	if (_awaited.length === 0) clearInterval(_asking);
+	if (_awaited.length === 0) hearNoMore();
 }
 
 export class AudioBufferSourceNode extends AudioNode {

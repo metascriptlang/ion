@@ -1,5 +1,44 @@
 // What webAudio.ms plays through: in a browser the page's own Web Audio, from here under --target=js and
 // from web/webAudio.c under emcc; else Ion's graph (common/webAudio.c) on the device audio.ms opens.
+when (js || emcc) {
+	let _asking: number = 0;
+	export function hearEnds(ask: () => void): void {
+		clearInterval(_asking);
+		_asking = setInterval(ask, 16);
+	}
+	export function hearNoMore(): void { clearInterval(_asking); }
+} else {
+	import { ionWebEndsSocket, ionWebEndsTell, ionWebEndsHeard } from "./platform/bridge.h";
+	import { receive } from "std/net/receive";
+	import { ClockWait } from "std/io/clockWait";
+
+	let _hearing: boolean = false;
+	let _wanted: boolean = false;
+
+	// `ask` runs soon, and after each end until hearNoMore. A held clock does not wait on a `Stream`.
+	export function hearEnds(ask: () => void): void {
+		const ends = ionWebEndsSocket();
+		if (ends < 0) throw new Error("onended: no socket to hear the end through");
+		_wanted = true;
+		ionWebEndsTell();
+		if (!_hearing) hear(ends, ask);
+	}
+	async function hear(ends: int32, ask: () => void): Promise<void> {
+		_hearing = true;
+		while (_wanted) {
+			await receive(ends, 1, ClockWait.Stream);
+			ionWebEndsHeard();
+			ask();
+		}
+		_hearing = false;
+	}
+	// The byte ends the read, which would keep the program from ending.
+	export function hearNoMore(): void {
+		_wanted = false;
+		ionWebEndsTell();
+	}
+}
+
 when (js) {
 	export extern class WebContext {}
 	export extern class WebNode {}
@@ -199,6 +238,7 @@ when (js) {
 	} else {
 		@compile("./platform/common/webAudio.c");
 		@compile("./platform/common/webAudioMedia.c");
+		@compile("./platform/common/webAudioEnd.c");
 		import "./audio";
 		import { audioError } from "./audio";
 		import {
@@ -212,18 +252,21 @@ when (js) {
 			if (typeof source === "string") throw new Error(`AudioElement: only a page plays from an address; give it the bytes of ${source}`);
 			const media = mediaOf(source);
 			if (media === null) throw new Error("AudioElement: no thread to decode it on");
-			openFile(media as uint64);
+			const key = media as uint64;
+			_opening.set(key, openFile(key));
 			return media;
 		}
+		const _opening = new Map<uint64, Promise<void>>();
 		async function openFile(media: uint64): Promise<void> {
 			await spawn((): int32 => ionWebMediaOpen(media as Ptr<void>));
+			_opening.delete(media);
 		}
 		export function mediaError(media: WebMedia): string {
 			return ionWebMediaError(media) === 0 ? "" : "AudioElement: no decoder takes this file";
 		}
 		export async function playMedia(media: WebMedia): Promise<void> {
 			ionWebMediaPlay(media);
-			do await sleepAsync(2); while (Number.isNaN(ionWebMediaDuration(media)) && ionWebMediaError(media) === 0);
+			await (_opening.get(media as uint64) ?? Promise.resolve());
 			if (ionWebMediaError(media) !== 0) {
 				ionWebMediaPause(media);
 				throw new Error(mediaError(media));

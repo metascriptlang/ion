@@ -7,6 +7,7 @@ import {
 	openMedia, dropMedia, playMedia, ionWebMediaNode, ionWebMediaLoop, ionWebMediaSeek, ionWebMediaTime, ionWebMediaState,
 } from "../src/webAudioNative";
 import { wavFile } from "../examples/wavFile";
+import { holdClock, releaseClock, nextTimerDueMs, settleClockUntil } from "std/clock";
 
 const RATE: number = 48000;
 
@@ -87,6 +88,21 @@ test "a fade under way is turned back from where it is" {
 	const heard = (await context.startRendering()).getChannelData(0);
 	assert close(heard[4095], 0.146875);
 	assert close(heard[4800], 0.256);
+}
+
+test "an end is told while the clock is held, through no timer of the app's" {
+	const context = new OfflineAudioContext(1, 1024, RATE);
+	let told = 0;
+	const source = shoot(context, level(context, 100, 1), context.destination);
+	holdClock(0);
+	source.onended = (): void => { told++; };
+	const due = nextTimerDueMs();
+	const rendering = context.startRendering();
+	settleClockUntil(5000, (): boolean => told > 0);
+	releaseClock();
+	assert due === -1;
+	assert told === 1;
+	await rendering;
 }
 
 test "a source nobody holds plays to its end, and onended is told" {
