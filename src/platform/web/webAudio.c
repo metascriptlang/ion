@@ -57,7 +57,7 @@ EM_JS(int, webChange, (int c, int kind, double when), {
 
 EM_JS(int, webNode, (int c, int kind), {
 	const context = Module.ionWeb.get(c);
-	if (kind !== 2) return Module.ionWeb.keep(kind === 3 ? context.createGain() : kind === 4 ? context.createPanner() : context.createStereoPanner());
+	if (kind !== 2) return Module.ionWeb.keep(kind === 3 ? context.createGain() : kind === 4 ? context.createPanner() : kind === 7 ? context.createAnalyser() : context.createStereoPanner());
 	const source = context.createBufferSource();
 	source.onended = () => { source.ionEnded = true; };
 	return Module.ionWeb.keep(source);
@@ -99,6 +99,13 @@ EM_JS(void, webStart, (int node, double when, double offset, double duration), {
 });
 EM_JS(void, webStop, (int node, double when), { Module.ionWeb.get(node).stop(when); });
 EM_JS(int, webEnded, (int node), { return Module.ionWeb.get(node).ionEnded ? 1 : 0; });
+
+EM_JS(void, webNewest, (int node, int size, float *into, int count), {
+	const n = Module.ionWeb.get(node), data = new Float32Array(count);
+	n.fftSize = size;
+	n.getFloatTimeDomainData(data);
+	HEAPF32.set(data, into >> 2);
+});
 
 EM_JS(int, webMedia, (const char *url, const uint8_t *from, int size), {
 	const e = new Audio();
@@ -161,6 +168,8 @@ void   ionWebSourceSamples(void *node, void *samples) { webSourceSamples(H(node)
 void   ionWebSourceStart(void *node, double when, double offset, double duration) { webStart(H(node), when, offset, duration); }
 void   ionWebSourceStop(void *node, double when) { webStop(H(node), when); }
 int    ionWebSourceEnded(void *node) { return webEnded(H(node)); }
+
+void   ionWebNewest(void *node, int size, float *into, int count) { webNewest(H(node), size, into, count); }
 
 int    ionWebPageChange(void *context, int kind, double when) { return webChange(H(context), kind, when); }
 int    ionWebPageDecode(void *context, const uint8_t *bytes, int size) { return webDecode(H(context), bytes, size); }

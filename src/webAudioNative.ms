@@ -69,7 +69,7 @@ when (js) {
 	export function withChannels(samples: WebSamples, given: (Float32Array | null)[]): WebSamples { return samples; }
 
 	export extern function ionWebNode(context: WebContext, kind: int32): WebNode
-		from "((c, k) => k === 2 ? Object.assign(c.createBufferSource(), { onended() { this.ionEnded = true; } }) : k === 3 ? c.createGain() : k === 4 ? c.createPanner() : c.createStereoPanner())(#, #)";
+		from "((c, k) => k === 2 ? Object.assign(c.createBufferSource(), { onended() { this.ionEnded = true; } }) : k === 3 ? c.createGain() : k === 4 ? c.createPanner() : k === 7 ? c.createAnalyser() : c.createStereoPanner())(#, #)";
 	export extern function ionWebConnect(from: WebNode, to: WebNode): int32 from "((a, b) => a.context === b.context ? (a.connect(b), 1) : 0)(#, #)";
 	extern function pageDisconnect(from: WebNode): void from "#.disconnect()";
 	extern function pageDisconnectFrom(from: WebNode, to: WebNode): int32 from "((a, b) => { try { a.disconnect(b); return 1; } catch { return 0; } })(#, #)";
@@ -99,6 +99,8 @@ when (js) {
 		from "((n, w, o, d) => { d < 0 ? n.start(w, o) : n.start(w, o, d); })(#, #, #, #)";
 	export extern function ionWebSourceStop(node: WebNode, when: number): void from "#.stop(#)";
 	export extern function ionWebSourceEnded(node: WebNode): int32 from "(#.ionEnded ? 1 : 0)";
+	export extern function readNewest(node: WebNode, size: int32, into: Float32Array): void
+		from "((n, s, to) => { n.fftSize = s; n.getFloatTimeDomainData(to); })(#, #, #)";
 
 	export extern class WebMedia {}
 	export extern function openMedia(source: ArrayBuffer | string): WebMedia
@@ -135,7 +137,7 @@ when (js) {
 	import {
 		ionWebContext, ionWebRate, ionWebContextDrop, ionWebNodeDrop,
 		ionWebSamples, ionWebSamplesDrop, ionWebSamplesFrames, ionWebSamplesRate, ionWebSamplesRead, ionWebSamplesWrite,
-		ionWebMedia, ionWebMediaDrop,
+		ionWebMedia, ionWebMediaDrop, ionWebNewest,
 	} from "./platform/bridge.h";
 
 	export type WebContext = Ptr<void>;
@@ -165,6 +167,9 @@ when (js) {
 		const data = new Float32Array(ionWebSamplesFrames(samples));
 		ionWebSamplesRead(samples, channel, floats(data));
 		return data;
+	}
+	export function readNewest(node: WebNode, size: int32, into: Float32Array): void {
+		ionWebNewest(node, size, floats(into), Math.min(size, into.length) as int32);
 	}
 	// New samples: the channels in `given`, the others as they were.
 	export function withChannels(samples: WebSamples, given: (Float32Array | null)[]): WebSamples {

@@ -25,7 +25,7 @@ import {
 	openContext, ionWebOffline, ionWebTime, ionWebRate, ionWebState, ionWebDestination, ionWebListener, dropContext,
 	ionWebSamples, ionWebSamplesChannels, ionWebSamplesFrames, ionWebSamplesRate, dropSamples, channelData, withChannels,
 	ionWebNode, ionWebConnect, ionWebDisconnect, dropNode, ionWebField, ionWebParam, ionWebParamSet, ionWebParamValue,
-	ionWebSourceSamples, ionWebSourceStart, ionWebSourceStop, ionWebSourceEnded,
+	ionWebSourceSamples, ionWebSourceStart, ionWebSourceStop, ionWebSourceEnded, readNewest,
 	WebMedia, openMedia, dropMedia, mediaError, playMedia, hearEnds, hearNoMore, ionWebMediaNode, ionWebMediaClose, ionWebMediaPause,
 	ionWebMediaState, ionWebMediaLoop, ionWebMediaSeek, ionWebMediaTime, ionWebMediaDuration,
 	changeState, decodeSamples, OfflineRun,
@@ -38,6 +38,7 @@ const SOURCE: int32 = 2;
 const GAIN: int32 = 3;
 const PANNER: int32 = 4;
 const STEREO_PANNER: int32 = 5;
+const ANALYSER: int32 = 7;
 
 const SET_VALUE: int32 = 0;
 const LINEAR_RAMP: int32 = 1;
@@ -234,6 +235,21 @@ export class StereoPannerNode extends AudioNode {
 		super(held);
 		this.pan = new AudioParam(held, 0, 0, 1);
 	}
+}
+
+// Passes its input on unchanged and keeps the newest of it to read.
+export class AnalyserNode extends AudioNode {
+	private size: int32 = 2048;
+
+	get fftSize(): int32 { return this.size; }
+	set fftSize(frames: int32) {
+		if (frames < 32 || frames > 32768 || (frames & (frames - 1)) !== 0) throw new RangeError(`fftSize: ${frames} is not a power of 2 from 32 to 32768`);
+		this.size = frames;
+	}
+
+	// The last `fftSize` frames in one channel, oldest first; the newest is the one before `currentTime`. A
+	// shorter array takes the oldest of them.
+	getFloatTimeDomainData(into: Float32Array): void { readNewest(this.held.node, this.size, into); }
 }
 
 type Playing = AudioBufferSourceNode | AudioElement;
@@ -528,6 +544,7 @@ export class BaseAudioContext {
 
 	createBufferSource(): AudioBufferSourceNode { return new AudioBufferSourceNode(this.made(SOURCE)); }
 	createGain(): GainNode { return new GainNode(this.made(GAIN)); }
+	createAnalyser(): AnalyserNode { return new AnalyserNode(this.made(ANALYSER)); }
 	createPanner(): PannerNode { return new PannerNode(this.made(PANNER)); }
 	createStereoPanner(): StereoPannerNode { return new StereoPannerNode(this.made(STEREO_PANNER)); }
 

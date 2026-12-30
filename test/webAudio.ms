@@ -90,6 +90,38 @@ test "a fade under way is turned back from where it is" {
 	assert close(heard[4800], 0.256);
 }
 
+test "an analyser passes the sound on and gives the newest of it, up to currentTime" {
+	const context = new OfflineAudioContext(2, 8192, RATE);
+	const sound = context.createBuffer(2, 8192, RATE);
+	for (let i = 0; i < 8192; i++) {
+		sound.getChannelData(0)[i] = i as float32;
+		sound.getChannelData(1)[i] = (3 * i) as float32;
+	}
+	const analyser = context.createAnalyser();
+	assert analyser.fftSize === 2048;
+	assert refusal((): void => { analyser.fftSize = 1000; }) === "fftSize: 1000 is not a power of 2 from 32 to 32768";
+	shoot(context, sound, analyser);
+	analyser.connect(context.destination);
+	const all = new Float32Array(2048);
+	const short = new Float32Array(4);
+	const early = new Float32Array(8192);
+	const looked = async (): Promise<void> => {
+		await context.suspend(4096 / RATE);
+		analyser.getFloatTimeDomainData(all);
+		analyser.getFloatTimeDomainData(short);
+		analyser.fftSize = 8192;
+		analyser.getFloatTimeDomainData(early);
+		await context.resume();
+	};
+	const looking = looked();
+	const heard = await context.startRendering();
+	await looking;
+	assert all[0] === 4096 && all[2047] === 8190;
+	assert short[0] === 4096 && short[3] === 4102;
+	assert early[0] === 0 && early[4095] === 0 && early[4097] === 2 && early[8191] === 8190;
+	assert heard.getChannelData(0)[8191] === 8191 && heard.getChannelData(1)[8191] === 24573;
+}
+
 test "an end is told while the clock is held, through no timer of the app's" {
 	const context = new OfflineAudioContext(1, 1024, RATE);
 	let told = 0;

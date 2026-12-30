@@ -18,8 +18,9 @@
 #define PI 3.14159265358979323846
 // Chromium's SilentSinkSuspender: how long a running context keeps the device open in silence.
 #define SILENT_FRAMES (30 * ION_AUDIO_RATE)
+#define NEWEST 65536   // twice the largest fftSize, so a read is done long before its frames are written over
 
-enum { DESTINATION, LISTENER, SOURCE, GAIN, PANNER, STEREO_PANNER, MEDIA };
+enum { DESTINATION, LISTENER, SOURCE, GAIN, PANNER, STEREO_PANNER, MEDIA, ANALYSER };
 enum { SUSPENDED, RUNNING, CLOSED, INTERRUPTED };
 enum { SET_VALUE, LINEAR_RAMP, EXPONENTIAL_RAMP, SET_TARGET, CANCEL };
 enum { LINEAR, INVERSE, EXPONENTIAL };
@@ -90,6 +91,7 @@ struct Node {
 	float in[2][QUANTUM], out[2][QUANTUM];
 	Samples *samples;
 	Media *media;
+	_Atomic float *newest;   // an analyser's input in one channel; frame f is at f % NEWEST
 	int scheduled, begun, entered;
 	double start, stop, offset, duration, at, elapsed;
 	atomic_int ended;
@@ -535,6 +537,19 @@ static void renderSource(Context *ctx, Node *n) {
 	if (first + QUANTUM >= n->stop || n->elapsed >= duration || (!looping && (step > 0 ? n->at >= s->frames : step < 0 && n->at < 0))) finish(n);
 }
 
+static void keepNewest(Context *ctx, Node *n) {
+	unsigned long long first = atomic_load(&ctx->frame);
+	for (int i = 0; i < QUANTUM; i++) {
+		float v = n->inChannels == 0 ? 0 : n->inChannels == 1 ? n->in[0][i] : 0.5f * (n->in[0][i] + n->in[1][i]);
+		atomic_store_explicit(&n->newest[(first + (unsigned)i) % NEWEST], v, memory_order_relaxed);
+	}
+}
+
+static void renderAnalyser(Node *n) {
+	n->outChannels = n->inChannels;
+	memcpy(n->out, n->in, sizeof n->in);
+}
+
 static void renderMedia(Context *ctx, Node *n) {
 	n->outChannels = n->media ? ionMediaRender(n->media, n->out, ctx->length > 0) : 0;
 	n->scheduled = n->media && ionMediaPlaying(n->media);
@@ -622,10 +637,12 @@ static void renderBlock(Context *ctx) {
 	for (Node *n = ctx->order; n; n = n->ordered) {
 		if (n != ctx->listener) for (int k = 0; k < n->paramCount; k++) renderParam(ctx, &n->params[k], n->kind == SOURCE ? 1 : QUANTUM);
 		n->outChannels = 0;
+		if (n->kind == ANALYSER) keepNewest(ctx, n);
 		if (!n->muted) switch (n->kind) {
 		case SOURCE: renderSource(ctx, n); break;
 		case MEDIA: renderMedia(ctx, n); break;
 		case GAIN: renderGain(n); break;
+		case ANALYSER: renderAnalyser(n); break;
 		case PANNER: renderPanner(ctx, n); break;
 		case STEREO_PANNER: renderStereoPanner(n); break;
 		case DESTINATION: renderDestination(ctx, n); break;
@@ -744,6 +761,7 @@ static void dropNode(Item *item) {
 	Node *n = (Node *)item;
 	ionWebSamplesDrop(n->samples);
 	if (n->media) ionMediaRelease(n->media);
+	free(n->newest);
 	free(n->to);
 	free(n);
 }
@@ -757,6 +775,7 @@ static Node *makeNode(Context *ctx, int kind, int params) {
 	n->stop = INFINITY;
 	n->id = ++ctx->lastId;
 	n->paramCount = params;
+	if (kind == ANALYSER && !(n->newest = calloc(NEWEST, sizeof *n->newest))) abort();
 	n->fields[DISTANCE_MODEL] = INVERSE;
 	n->fields[REF_DISTANCE] = 1;
 	n->fields[MAX_DISTANCE] = 10000;
@@ -954,9 +973,9 @@ void ionWebContextDrop(void *context) {
 
 void *ionWebNode(void *context, int kind) {
 	Context *ctx = context;
-	Node *n = makeNode(ctx, kind, kind == PANNER ? 6 : kind == SOURCE ? 2 : kind == MEDIA ? 0 : 1);
+	Node *n = makeNode(ctx, kind, kind == PANNER ? 6 : kind == SOURCE ? 2 : kind == MEDIA || kind == ANALYSER ? 0 : 1);
 	if (kind == PANNER) for (int i = 0; i < 6; i++) initParam(&n->params[i], i == 3 ? 1 : 0, MOST);
-	else if (kind != MEDIA) initParam(&n->params[0], kind == STEREO_PANNER ? 0 : 1, kind == STEREO_PANNER ? 1 : MOST);
+	else if (kind != MEDIA && kind != ANALYSER) initParam(&n->params[0], kind == STEREO_PANNER ? 0 : 1, kind == STEREO_PANNER ? 1 : MOST);
 	if (kind == SOURCE) initParam(&n->params[1], 0, MOST);
 	return n;
 }
@@ -1076,6 +1095,12 @@ void ionWebSourceStop(void *node, double when) {
 	Message *m = message(node, runStop);
 	m->a = toFrames(m->node->ctx, when);
 	send(m->node->ctx, m);
+}
+
+void ionWebNewest(void *node, int size, float *into, int count) {
+	Node *n = node;
+	unsigned long long first = atomic_load(&n->ctx->frame) - (unsigned)size;
+	for (int i = 0; i < count; i++) into[i] = atomic_load_explicit(&n->newest[(first + (unsigned)i) % NEWEST], memory_order_relaxed);
 }
 
 int ionWebSourceEnded(void *node) { return atomic_load(&((Node *)node)->ended); }

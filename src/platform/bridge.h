@@ -750,7 +750,7 @@ double ionWebSamplesRate(void *samples);
 void   ionWebSamplesRead(void *samples, int channel, float *data);
 void   ionWebSamplesWrite(void *samples, int channel, const float *data);
 
-void  *ionWebNode(void *context, int kind);                 // 2 buffer source, 3 gain, 4 panner, 5 stereo panner
+void  *ionWebNode(void *context, int kind);                 // 2 buffer source, 3 gain, 4 panner, 5 stereo panner, 7 analyser
 void   ionWebNodeDrop(void *node);
 int    ionWebConnect(void *from, void *to);                 // 0 when they are of two contexts
 int    ionWebDisconnect(void *from, void *to);              // from all when `to` is NULL; 0 when not connected
@@ -762,6 +762,7 @@ void   ionWebSourceSamples(void *node, void *samples);
 void   ionWebSourceStart(void *node, double when, double offset, double duration);   // to the end when `duration` is negative
 void   ionWebSourceStop(void *node, double when);
 int    ionWebSourceEnded(void *node);
+void   ionWebNewest(void *node, int size, float *into, int count);   // the first `count` of the `size` frames an analyser took last, up to ionWebTime
 int    ionWebEndsSocket(void);                              // gets a byte once a source or a media has ended, or a context closed; -1 without one
 void   ionWebEndsTell(void);                                // that byte, from any thread, unless one waits already
 void   ionWebEndsHeard(void);                               // before asking which ended, so a later end sends the next

@@ -215,4 +215,29 @@ for (const pan of [-1, -0.3, 0, 0.6]) {
 		});
 	}
 }
+
+// What an analyser took last, read while its context stands at 4096 frames.
+async function analysed(channels: int32, size: int32, length: int32): Promise<void> {
+	const context = new OfflineAudioContext(2, FRAMES, RATE);
+	const analyser = context.createAnalyser();
+	analyser.connect(context.destination);
+	play(context, ramp(context, FRAMES, channels), analyser);
+	const newest = new Float32Array(length);
+	const looked = async (): Promise<void> => {
+		await context.suspend(4096 / RATE);
+		analyser.fftSize = size;
+		analyser.getFloatTimeDomainData(newest);
+		await context.resume();
+	};
+	const looking = looked();
+	const heard = await context.startRendering();
+	await looking;
+	console.log(`analyser ${size} of ${channels} into ${length}${samples(newest)} last ${newest[Math.min(size, length) - 1].toFixed(6)}`);
+	console.log(`analyser ${size} of ${channels} passes${samples(heard.getChannelData(1))}`);
+}
+await analysed(1, 2048, 2048);
+await analysed(2, 1024, 1024);
+await analysed(1, 32768, 32768);
+await analysed(1, 2048, 300);
+await analysed(1, 256, 1000);
 console.log("end");
