@@ -1,28 +1,51 @@
-"""Compares examples/webAudioScenes.ms on Ion's graph with the same program in Chrome.
+"""Compares examples/webAudioScenes.ms on Ion's graph with the same program in a browser.
 
-python3 examples/webAudioScenes.py        # CHROME=<path> names another browser of its kind
-python3 examples/webAudioScenes.py emcc   # the wasm build against the js build, both in Chrome (needs emcc)
-python3 examples/webAudioScenes.py live   # examples/webAudioLive.ms in Chrome instead; with emcc, its wasm build
+python3 examples/webAudioScenes.py        # in a tab of Aside where it is installed; CHROME=<path> starts that browser
+python3 examples/webAudioScenes.py emcc   # the wasm build against the js build, both in the browser (needs emcc)
+python3 examples/webAudioScenes.py live   # examples/webAudioLive.ms in the browser instead; with emcc, its wasm build
 Builds both, runs each, and prints every line that differs by more than TOLERANCE.
 """
-import http.server, os, queue, shutil, subprocess, sys, tempfile, threading
+import contextlib, http.server, json, os, queue, shutil, subprocess, sys, tempfile, threading
 
 TOLERANCE = 0.00002
 MSC = os.environ.get("MSC", "msc")
+ASIDE = None if os.environ.get("CHROME") else shutil.which("aside")
 CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 NO_WINDOWS_LOGON = '{"password_manager":{"os_password_blank":false,"os_password_last_changed":"99999999999999999"}}'
 live, wasm = "live" in sys.argv[1:], "emcc" in sys.argv[1:]
 SOURCE = "examples/webAudioLive.ms" if live else "examples/webAudioScenes.ms"
 PAGE = b"""<!doctype html><meta charset=utf-8><script>
 const lines = []; const log = console.log;
-const done = () => fetch('/done', { method: 'POST', body: lines.join('\\n') });
+const done = () => fetch('/done', { method: 'POST', body: lines.join('\\n') }).then(() => { window.over = true; });
 console.log = (...a) => { const line = a.join(' '); lines.push(line); log(line); if (line === 'end') done(); };
 addEventListener('error', (e) => { lines.push('error ' + e.message); done(); });
 addEventListener('unhandledrejection', (e) => { lines.push('error ' + (e.reason?.stack ?? e.reason)); done(); });
-</script><script src=/scenes.js KIND></script>"""
+const loadScenes = () => { const s = document.createElement('script'); s.src = '/scenes.js'; KIND; document.head.append(s); };
+location.search === '?tap' ? addEventListener('click', loadScenes, { once: true }) : loadScenes();
+</script>"""
+TAB = """const tab = await openTab(URL); await tab.mouse.click(50, 50);
+for (let i = 0; i < 250 && !(await tab.evaluate(() => window.over)); i++) await sleep(200);
+await closeTab(tab);"""
 
 
-def inChrome(files):
+@contextlib.contextmanager
+def opened(url):
+	if ASIDE:
+		tab = subprocess.Popen([ASIDE, "repl", TAB.replace("URL", json.dumps(url + "?tap"))], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+		yield
+		said = tab.communicate(timeout=60)[0]
+		if "[error" in said: print(said, file=sys.stderr)
+		return
+	with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+		with open(os.path.join(profile, "Local State"), "w") as state: state.write(NO_WINDOWS_LOGON)
+		page = subprocess.Popen([CHROME, "--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", f"--user-data-dir={profile}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+		try: yield
+		finally:
+			page.terminate()
+			page.wait()
+
+
+def inBrowser(files):
 	heard = queue.Queue()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
@@ -36,7 +59,7 @@ def inChrome(files):
 			name = self.path.lstrip("/")
 			if name == "scenes.js" and name not in files: name = "scenes"
 			if name in files: self.answer("application/wasm" if name.endswith(".wasm") else "text/javascript", files[name])
-			else: self.answer("text/html", PAGE.replace(b"KIND", b"" if any(f.endswith(".wasm") for f in files) else b"type=module"))
+			else: self.answer("text/html", PAGE.replace(b"KIND", b"" if any(f.endswith(".wasm") for f in files) else b"s.type = 'module'"))
 		def do_POST(self):
 			body = self.rfile.read(int(self.headers["Content-Length"])).decode()
 			self.answer("text/plain", b"")
@@ -44,14 +67,8 @@ def inChrome(files):
 
 	server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 	threading.Thread(target=server.serve_forever, daemon=True).start()
-	with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-		with open(os.path.join(profile, "Local State"), "w") as state: state.write(NO_WINDOWS_LOGON)
-		page = subprocess.Popen([CHROME, "--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", f"--user-data-dir={profile}", f"http://127.0.0.1:{server.server_port}/"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-		try:
-			return heard.get(timeout=50).splitlines()
-		finally:
-			page.terminate()
-			page.wait()
+	with opened(f"http://127.0.0.1:{server.server_port}/"):
+		return heard.get(timeout=50).splitlines()
 
 
 def built(*options):
@@ -69,7 +86,7 @@ first, page = builds[0], builds[-1]
 
 def served(made):
 	script = made if os.path.exists(made) else made + ".js"
-	return inChrome({os.path.basename(f): open(os.path.join(os.path.dirname(script), f), "rb").read() for f in os.listdir(os.path.dirname(script)) if os.path.isfile(os.path.join(os.path.dirname(script), f))})
+	return inBrowser({os.path.basename(f): open(os.path.join(os.path.dirname(script), f), "rb").read() for f in os.listdir(os.path.dirname(script)) if os.path.isfile(os.path.join(os.path.dirname(script), f))})
 
 
 if live:
@@ -93,7 +110,7 @@ for a, b in zip(ours, theirs):
 			except ValueError: same = False
 	if same and worst <= TOLERANCE: continue
 	red += 1
-	print(f"DIFFERS by {worst:.6f}\n  ion    {a[:230]}\n  chrome {b[:230]}")
+	print(f"DIFFERS by {worst:.6f}\n  ion    {a[:230]}\n  browser {b[:230]}")
 if len(ours) != len(theirs):
 	red += 1
 	print(f"DIFFERS: {len(ours)} lines against {len(theirs)}; last {ours[-1:]} {theirs[-1:]}")
