@@ -80,6 +80,7 @@ function checkFrames(what: string, channels: int32, length: int32, sampleRate: n
 class ContextHold {
 	readonly context: WebContext;
 	constructor(context: WebContext) { this.context = context; }
+	closed(): boolean { return ionWebState(this.context) === 2; }
 }
 function onDestroy(this held: ContextHold): void { dropContext(held.context); }
 
@@ -246,8 +247,11 @@ function awaitEnd(source: Playing): void {
 	hearEnds(askEnded);
 }
 
+// What had not ended when its context closed never does.
 function askEnded(): void {
+	const closed = _awaited.filter((source: Playing): boolean => source.isClosed());
 	const ended = _awaited.filter((source: Playing): boolean => source.hasEnded());
+	for (const source of closed) awaitNoMore(source);
 	for (const source of ended) awaitNoMore(source);
 	for (const source of ended) source.tellEnded();
 }
@@ -304,6 +308,7 @@ export class AudioBufferSourceNode extends AudioNode {
 		if (fn !== null && this.started) awaitEnd(this);
 	}
 
+	isClosed(): boolean { return this.held.of.closed(); }
 	hasEnded(): boolean { return ionWebSourceEnded(this.held.node) !== 0; }
 	tellEnded(): void {
 		const fn = this._onended;
@@ -405,6 +410,7 @@ export class AudioElement {
 		if (fn !== null && !this.paused) awaitEnd(this);
 	}
 
+	isClosed(): boolean { return this.node?.of.closed() ?? false; }
 	hasEnded(): boolean { return ionWebMediaState(this.media) === 2; }
 	tellEnded(): void {
 		const fn = this._onended;

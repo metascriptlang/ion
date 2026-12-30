@@ -7,7 +7,7 @@ import {
 	openMedia, dropMedia, playMedia, ionWebMediaNode, ionWebMediaLoop, ionWebMediaSeek, ionWebMediaTime, ionWebMediaState,
 } from "../src/webAudioNative";
 import { wavFile } from "../examples/wavFile";
-import { holdClock, releaseClock, nextTimerDueMs, settleClockUntil } from "std/clock";
+import { holdClock, releaseClock, nextTimerDueMs, settleClock, settleClockUntil } from "std/clock";
 
 const RATE: number = 48000;
 
@@ -103,6 +103,19 @@ test "an end is told while the clock is held, through no timer of the app's" {
 	assert due === -1;
 	assert told === 1;
 	await rendering;
+}
+
+test "a rendering that is over waits for no end, and has told those within it" {
+	const context = new OfflineAudioContext(1, 1024, RATE);
+	const told: string[] = [];
+	const loops = shoot(context, level(context, 100, 1), context.destination);
+	loops.loop = true;
+	loops.onended = (): void => { told.push("loop"); };
+	shoot(context, level(context, 1024, 1), context.destination).onended = (): void => { told.push("last"); };
+	await context.startRendering();
+	const after = settleClock(5000);
+	assert after.settled && after.reasons.length === 0;
+	assert told.length === 1 && told[0] === "last";
 }
 
 test "a source nobody holds plays to its end, and onended is told" {

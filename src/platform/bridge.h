@@ -762,7 +762,7 @@ void   ionWebSourceSamples(void *node, void *samples);
 void   ionWebSourceStart(void *node, double when, double offset, double duration);   // to the end when `duration` is negative
 void   ionWebSourceStop(void *node, double when);
 int    ionWebSourceEnded(void *node);
-int    ionWebEndsSocket(void);                              // gets a byte once a source or a media has ended; -1 without one
+int    ionWebEndsSocket(void);                              // gets a byte once a source or a media has ended, or a context closed; -1 without one
 void   ionWebEndsTell(void);                                // that byte, from any thread, unless one waits already
 void   ionWebEndsHeard(void);                               // before asking which ended, so a later end sends the next
 

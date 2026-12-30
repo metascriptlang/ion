@@ -919,6 +919,7 @@ void ionWebRender(void *context, void *samples, int until) {
 		for (int c = 0; c < ctx->channels; c++) memcpy(channel(samples, c) + done, ctx->block[c], (size_t)count * sizeof(float));
 	}
 	atomic_store(&ctx->state, until < ctx->length ? SUSPENDED : CLOSED);
+	ionWebEndsTell();
 }
 
 double ionWebTime(void *context) { return (double)atomic_load(&((Context *)context)->frame) / ((Context *)context)->rate; }
@@ -933,7 +934,10 @@ int ionWebState(void *context) {
 void ionWebSetState(void *context, int state) {
 	Context *ctx = context;
 	atomic_store(&ctx->state, state);
-	if (state == CLOSED) detach(ctx);
+	if (state == CLOSED) {
+		detach(ctx);
+		ionWebEndsTell();
+	}
 	if (state != RUNNING) return;
 	atomic_store(&g_silent, 0);
 	ionAudioWake();
