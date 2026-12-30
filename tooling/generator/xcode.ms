@@ -1,4 +1,4 @@
-import { Graph, Target, PlacedFile, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, StatusBar, StatusBarStyle, Orientation, ScreenEdge } from "./description";
+import { Graph, Target, PlacedFile, Platform, Slot, slotName, platformName, InfoPlistKind, InfoPlistEntry, plistBoolean, plistString, StatusBar, StatusBarStyle, Orientation, ScreenEdge } from "./description";
 import { GeneratedFile, CopiedFile } from "./gradle";
 import { join, basename } from "std/fs/path";
 import { isDir } from "std/fs";
@@ -22,7 +22,7 @@ function buildSettings(target: Target): string {
 		Platform.Ios => "SDKROOT = iphoneos; SUPPORTED_PLATFORMS = \"iphoneos iphonesimulator\"; " +
 			"IPHONEOS_DEPLOYMENT_TARGET = " + quote(target.deploymentTarget) + "; " +
 			"TARGETED_DEVICE_FAMILY = \"1,2\"; " +
-			"INFOPLIST_KEY_UILaunchScreen_Generation = YES; " +
+			(target.splash.backgroundColor == "" ? "INFOPLIST_KEY_UILaunchScreen_Generation = YES; " : "") +
 			"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; " +
 			orientations(target.orientation) +
 			(target.icon != "" ? "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; " : "") +
@@ -30,13 +30,19 @@ function buildSettings(target: Target): string {
 		Platform.Android => "",
 		Platform.Windows => "",
 	};
-	const signing = target.developmentTeam == "" ? "CODE_SIGNING_ALLOWED = NO; " :
+	const signing = target.developmentTeam == "" ? "CODE_SIGNING_ALLOWED = NO; " + signedOnSimulator(target) :
 		"CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = " + quote(target.developmentTeam) + "; ";
 	const infoPlist = !needsInfoPlistFile(target) ? "" : "INFOPLIST_FILE = " + quote(infoPlistFile(target)) + "; ";
 	return platform + signing + infoPlist + "ENABLE_USER_SCRIPT_SANDBOXING = NO; " +
 		"GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = " + quote(target.name) + "; " +
 		"PRODUCT_BUNDLE_IDENTIFIER = " + quote(target.bundleId) + "; " +
 		"INFOPLIST_KEY_CFBundleDisplayName = " + quote(target.shownName()) + ";";
+}
+
+// SpringBoard draws a launch storyboard only from a signed app and shows black for an unsigned one.
+function signedOnSimulator(target: Target): string {
+	if (target.splash.backgroundColor == "") return "";
+	return "\"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]\" = YES; \"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]\" = \"-\"; ";
 }
 
 // iPad multitasking requires all four orientations, so an app that narrows them runs full screen there.
@@ -86,6 +92,7 @@ function plistEntries(target: Target): Vec<InfoPlistEntry> {
 	let entries: Vec<InfoPlistEntry> = [...target.infoPlist];
 	if (target.platform() == Platform.Ios && !target.infoPlist.some((e) => e.key == iosDefaultPlist.key)) entries.push(iosDefaultPlist);
 	if (target.systemGestures.homeIndicatorAutoHidden) entries.push(plistBoolean("VoidHomeIndicatorAutoHidden", true));
+	if (target.platform() == Platform.Ios && target.splash.backgroundColor != "") entries.push(plistString("UILaunchStoryboardName", splashStoryboard(target)));
 	return entries;
 }
 
@@ -146,37 +153,49 @@ export function infoPlists(graph: Graph): Result<Vec<GeneratedFile>, string> {
 	return Result.ok(files);
 }
 
-function iconCatalog(target: Target): string {
+export function splashStoryboard(target: Target): string {
+	return target.name + "-Splash";
+}
+
+export function assetCatalog(target: Target): string {
 	return target.name + "-Assets.xcassets";
 }
 
+export const catalogInfo = "\"info\": { \"author\": \"xcode\", \"version\": 1 }";
+
 export function iosIconImage(target: Target): CopiedFile {
-	return { path: iconCatalog(target) + "/AppIcon.appiconset/AppIcon.png", source: target.icon };
+	return { path: assetCatalog(target) + "/AppIcon.appiconset/AppIcon.png", source: target.icon };
 }
 
-export function iconCatalogs(graph: Graph): Vec<GeneratedFile> {
+export function assetCatalogs(graph: Graph): Vec<GeneratedFile> {
 	let files: Vec<GeneratedFile> = [];
-	const info = "\"info\": { \"author\": \"xcode\", \"version\": 1 }";
 	for (const target of graph.targets) {
+		if (target.icon == "" && target.splash.image == "") continue;
+		files.push({ path: assetCatalog(target) + "/Contents.json", content: "{ " + catalogInfo + " }\n" });
 		if (target.icon == "") continue;
-		files.push({ path: iconCatalog(target) + "/Contents.json", content: "{ " + info + " }\n" });
 		files.push({
-			path: iconCatalog(target) + "/AppIcon.appiconset/Contents.json",
-			content: "{ \"images\": [{ \"filename\": \"AppIcon.png\", \"idiom\": \"universal\", \"platform\": \"ios\", \"size\": \"1024x1024\" }], " + info + " }\n",
+			path: assetCatalog(target) + "/AppIcon.appiconset/Contents.json",
+			content: "{ \"images\": [{ \"filename\": \"AppIcon.png\", \"idiom\": \"universal\", \"platform\": \"ios\", \"size\": \"1024x1024\" }], " + catalogInfo + " }\n",
 		});
 	}
 	return files;
 }
 
-function iconPhase(target: Target, base: int32): CopyPhases {
-	if (target.icon == "") return { objects: "", phases: "", references: "" };
-	return {
-		objects: `${id(base + 10)} = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ${quote(iconCatalog(target))}; sourceTree = "<group>"; };\n` +
-			`${id(base + 11)} = { isa = PBXBuildFile; fileRef = ${id(base + 10)}; };\n` +
-			`${id(base + 12)} = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (${id(base + 11)},); runOnlyForDeploymentPostprocessing = 0; };\n`,
-		phases: id(base + 12) + ",",
-		references: id(base + 10) + ",",
+function resourcesPhase(target: Target, base: int32): CopyPhases {
+	let result: CopyPhases = { objects: "", phases: "", references: "" };
+	let members = "";
+	const add = (first: int32, fileType: string, path: string): void => {
+		result.objects += `${id(first)} = { isa = PBXFileReference; lastKnownFileType = ${fileType}; path = ${quote(path)}; sourceTree = "<group>"; };\n` +
+			`${id(first + 1)} = { isa = PBXBuildFile; fileRef = ${id(first)}; };\n`;
+		result.references += id(first) + ",";
+		members += id(first + 1) + ",";
 	};
+	if (target.icon != "" || target.splash.image != "") add(base + 10, "folder.assetcatalog", assetCatalog(target));
+	if (target.splash.backgroundColor != "") add(base + 13, "file.storyboard", splashStoryboard(target) + ".storyboard");
+	if (members == "") return result;
+	result.objects += `${id(base + 12)} = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (${members}); runOnlyForDeploymentPostprocessing = 0; };\n`;
+	result.phases = id(base + 12) + ",";
+	return result;
 }
 
 export const iosEntryFile = "IonMain.m";
@@ -369,16 +388,16 @@ export function xcodeProject(graph: Graph, root: string, compiler: string): Resu
 		const copies = copyPhases(graph, target, root, i);
 		objects += copies.objects;
 		sources += copies.references;
-		const icon = iconPhase(target, base);
-		objects += icon.objects;
-		sources += icon.references;
+		const compiled = resourcesPhase(target, base);
+		objects += compiled.objects;
+		sources += compiled.references;
 		const entry = root + "/" + target.entry;
 		const script = target.platform() == Platform.Ios ? iosScript(entry, compiler, target.statusBar, target.swiftSources.length == 0 ? "" : target.name + "Swift", defineFlags(target)) :
 			"set -eu\ncd " + shellQuote(root) +
 			"\nmkdir -p \"$TARGET_BUILD_DIR/" + target.name + ".app/Contents/MacOS\"\n" +
 			shellQuote(compiler) + " build " + shellQuote(target.entry) +
 			" --target=c --cc=clang" + defineFlags(target) + " --output=\"$TARGET_BUILD_DIR/$EXECUTABLE_PATH\"\n";
-		objects += `${targetId} = { isa = PBXNativeTarget; name = ${quote(target.name)}; productName = ${quote(target.name)}; productType = "com.apple.product-type.application"; productReference = ${id(base + 1)}; buildConfigurationList = ${id(base + 2)}; buildPhases = (${id(base + 5)},${icon.phases}${copies.phases}); buildRules = (); dependencies = (${dependencies}); };\n`;
+		objects += `${targetId} = { isa = PBXNativeTarget; name = ${quote(target.name)}; productName = ${quote(target.name)}; productType = "com.apple.product-type.application"; productReference = ${id(base + 1)}; buildConfigurationList = ${id(base + 2)}; buildPhases = (${id(base + 5)},${compiled.phases}${copies.phases}); buildRules = (); dependencies = (${dependencies}); };\n`;
 		objects += `${id(base + 1)} = { isa = PBXFileReference; explicitFileType = wrapper.application; path = ${quote(target.name + ".app")}; sourceTree = BUILT_PRODUCTS_DIR; };\n`;
 		objects += `${id(base + 2)} = { isa = XCConfigurationList; buildConfigurations = (${id(base + 3)},${id(base + 4)},); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };\n`;
 		objects += `${id(base + 3)} = { isa = XCBuildConfiguration; name = Debug; buildSettings = { ${buildSettings(target)} }; };\n`;

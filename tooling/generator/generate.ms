@@ -1,8 +1,9 @@
 import { Project, Graph, Platform, Slot } from "./description";
 import { resolve } from "./resolve";
-import { xcodeProject, iosEntry, iosEntryFile, infoPlists, iconCatalogs } from "./xcode";
+import { xcodeProject, iosEntry, iosEntryFile, infoPlists, assetCatalogs } from "./xcode";
 import { gradleProject, GeneratedFile, CopiedFile, wrapperFiles } from "./gradle";
 import { iconImages } from "./icon";
+import { splashScreens } from "./splash";
 import { visualStudioProject } from "./visualStudio";
 import { exists, isFile, isDir, ensureDir, readFile, readLines, remove, writeFile, copyFile, chmod, realpath, removeAll, fileSize, modifiedTime } from "std/fs";
 import { dirname, basename, join } from "std/fs/path";
@@ -49,7 +50,7 @@ export function render(graph: Graph, sourceRoot: string, compiler: string, tools
 		files.push({ path: graph.name + ".xcodeproj/project.pbxproj", content: pbx });
 		if (has(apple, Platform.Ios)) files.push({ path: iosEntryFile, content: iosEntry() });
 		for (const plist of try infoPlists(apple)) files.push(plist);
-		for (const catalog of iconCatalogs(apple)) files.push(catalog);
+		for (const catalog of assetCatalogs(apple)) files.push(catalog);
 	}
 	const android = platformGraph(graph, true);
 	if (android.targets.length == 0) return Result.ok(files);
@@ -130,8 +131,9 @@ export function generate(project: Project, root: string, output: string, compile
 			return Result.err("file does not exist: " + placed.source + ", placed by " + placed.owner + " into " + placed.target);
 		}
 	}
-	const files = try render(graph, sourceRoot, compiler, tools);
-	const copies = try iconImages(graph, sourceRoot);
+	const splash = try splashScreens(graph, sourceRoot);
+	const files: Vec<GeneratedFile> = [...try render(graph, sourceRoot, compiler, tools), ...splash.files];
+	const copies: Vec<CopiedFile> = [...try iconImages(graph, sourceRoot), ...splash.images];
 	const regenerating = isFile(output + "/" + generatedList) && !has(graph, Platform.Windows);
 	if (exists(output) && !regenerating) {
 		return Result.err("output already exists: " + output + (has(graph, Platform.Windows) ? "" : " (only a directory an earlier generate wrote is updated in place)"));

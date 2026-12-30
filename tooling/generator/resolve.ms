@@ -219,6 +219,29 @@ function checkIcon(target: Target): Result<void, string> {
 	return Result.ok(null);
 }
 
+function checkSplash(target: Target): Result<void, string> {
+	const splash = target.splash;
+	const ofTarget = " of " + quoted(target.name);
+	if (splash.backgroundColor == "") {
+		if (splash.image == "" && splash.imageWidth == 0) return Result.ok(null);
+		return Result.err("splash" + ofTarget + " needs a backgroundColor");
+	}
+	if (!target.destinations.includes(Platform.Ios) && !target.destinations.includes(Platform.Android)) {
+		return Result.err("splash" + ofTarget + " applies to iOS and Android targets only");
+	}
+	if (!validColor(splash.backgroundColor) || ![4, 7].includes(splash.backgroundColor.length)) {
+		return Result.err("splash.backgroundColor" + ofTarget + " must be #RGB or #RRGGBB, got " + quoted(splash.backgroundColor));
+	}
+	if (splash.image != "" && !validRelativePath(splash.image)) {
+		return Result.err("splash.image" + ofTarget + " must be a relative path inside the source directory: " + splash.image);
+	}
+	if (splash.image == "" && splash.imageWidth != 0) return Result.err("splash.imageWidth" + ofTarget + " needs an image");
+	if (splash.image != "" && splash.imageWidth <= 0) {
+		return Result.err("splash.image" + ofTarget + " needs a positive imageWidth, got " + splash.imageWidth.toString());
+	}
+	return Result.ok(null);
+}
+
 function apple(platform: Platform): boolean {
 	return platform == Platform.Macos || platform == Platform.Ios;
 }
@@ -266,6 +289,7 @@ export function resolve(this project: Project): Result<Graph, string> {
 			return Result.err("orientation of " + quoted(target.name) + " applies to iOS and Android targets only");
 		}
 		try checkIcon(target);
+		try checkSplash(target);
 		const gestures = target.systemGestures;
 		if (!ios && (gestures.deferredEdges.length > 0 || gestures.homeIndicatorAutoHidden)) {
 			return Result.err("systemGestures.deferredEdges and homeIndicatorAutoHidden of " + quoted(target.name) + " apply to iOS targets only");

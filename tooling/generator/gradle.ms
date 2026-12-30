@@ -525,7 +525,9 @@ function screenOrientation(orientation: Orientation): Vec<string> {
 	};
 }
 
-const resources = "app/src/main/res/";
+export const resources = "app/src/main/res/";
+export const plainTheme = "@android:style/Theme.Material.Light.NoActionBar";
+export const splashTheme = "SplashTheme";
 
 export function androidIconImages(target: Target): Vec<CopiedFile> {
 	const layers = target.android.adaptiveIcon;
@@ -575,7 +577,7 @@ function manifest(target: Target): string {
 		...(target.icon != "" ? ["\t\tandroid:icon=\"@mipmap/ic_launcher\""] : []),
 		"\t\tandroid:label=\"@string/app_name\"",
 		"\t\tandroid:supportsRtl=\"true\"",
-		"\t\tandroid:theme=\"@android:style/Theme.Material.Light.NoActionBar\">",
+		"\t\tandroid:theme=\"" + (target.splash.backgroundColor != "" ? "@style/" + splashTheme : plainTheme) + "\">",
 		"\t\t<activity",
 		"\t\t\tandroid:name=\"" + bootstrapPackage + ".MainActivity\"",
 		"\t\t\tandroid:configChanges=\"orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode\"",

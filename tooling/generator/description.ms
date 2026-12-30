@@ -118,6 +118,18 @@ export struct SystemGestures {
 
 const systemGesturesDefaults: SystemGestures = { deferredEdges: [], homeIndicatorAutoHidden: false, immersive: false };
 
+// What the system shows from the tap on the icon to the app's first frame, named as Expo's splash screen
+// plugin names it: `image`, a PNG drawn `imageWidth` dp or pt wide in the centre of an opaque
+// `backgroundColor`, or without an `image` the colour alone. Without a `backgroundColor` the target opens
+// on the platform's own.
+export struct Splash {
+	backgroundColor: string;
+	image: string;
+	imageWidth: int32;
+}
+
+const splashDefaults: Splash = { backgroundColor: "", image: "", imageWidth: 0 };
+
 export struct AssetCopy {
 	source: string;
 	destination: string;
@@ -149,6 +161,7 @@ export struct Target {
 	dependencies: Vec<string>;
 	// The iOS and Android app icon: a 1024x1024 PNG with no alpha channel, or "" for none. The platforms make every other size.
 	icon: string;
+	splash: Splash;
 	assets: Vec<Asset>;
 	files: Vec<Placement>;
 	developmentTeam: string;
@@ -210,7 +223,7 @@ export struct Graph {
 function application(name: string, entry: string, destinations: Vec<Platform>, arch: Arch, deploymentTarget: string): Target {
 	return {
 		name, displayName: "", entry, destinations, arch, deploymentTarget,
-		bundleId: "", dependencies: [], icon: "", assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], defines: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
+		bundleId: "", dependencies: [], icon: "", splash: splashDefaults, assets: [], files: [], developmentTeam: "", infoPlist: [], swiftSources: [], defines: [], urlSchemes: [], statusBar: statusBarDefaults, orientation: Orientation.Any, systemGestures: systemGesturesDefaults, android: androidDefaults,
 	};
 }
 
