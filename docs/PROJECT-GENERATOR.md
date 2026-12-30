@@ -335,6 +335,34 @@ and the App Store refuses it), a layer that is not square, a colour that is not
 `#RGB`, `#ARGB`, `#RRGGBB` or `#AARRGGBB`, and `adaptiveIcon` without `icon`.
 macOS and Windows icons are not written yet.
 
+`Target.splash` (iOS and Android only) is what the system shows from the tap on
+the icon to the app's first frame, with the names of Expo's splash screen plugin:
+
+```ms
+splash: { backgroundColor: "#0C0705", image: "icon/logo.png", imageWidth: 160 },
+```
+
+The PNG stands in the middle of the colour, `imageWidth` dp or pt wide, its
+height following; Ion resizes nothing, so give it 4 pixels for each dp. `splash:
+{ backgroundColor: "#000" }` is the colour alone, on Android 12 too, where the
+system would draw the app's icon. On iOS it is a launch storyboard,
+`<target>-Splash`, and not the `UILaunchScreen` keys, because a UI framework can
+put the storyboard's view over its own while the app loads. iOS keeps the launch
+screen it has seen until the app is deleted. It draws a storyboard only from a
+signed app and shows black for an unsigned one, so a target with a splash and no
+`developmentTeam` is signed ad hoc for the simulator. The iOS 26.5 simulator
+shows a splash in slightly stronger colours than the app draws (`#3366CC` as
+`#1B67D3`); a real iPhone was not measured. On Android it is the application's
+theme, which stays the window's background behind the app. Android 12 shows only
+a circle of 192dp, so `generate` refuses, for an Android target, a picture whose
+corners leave it, and names the width that fits (135 for a square). It does not
+look at which pixels are clear, so crop the empty border of a logo first.
+Refused too: a picture that is missing or not a PNG, a picture without a width
+or a width without a picture, a colour that is not `#RGB` or `#RRGGBB` (Android
+wants it opaque), and a splash without a colour. Without `splash` the target
+opens as the platform decides. `tooling/generator/tests/splash.py` measures it
+on a simulator and an emulator.
+
 `Target.orientation` (`Orientation.Landscape`, iOS and Android only) narrows the
 orientations a phone or tablet app turns to, as Godot's
 `window/handheld/orientation`. `Any`, the default, writes all four on iOS and no

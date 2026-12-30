@@ -163,6 +163,12 @@ a dialog-driven grant and RTL layout on device are not run). Apart from
 [PROJECT-GENERATOR.md](docs/PROJECT-GENERATOR.md#verification) for the measured
 tree, command and remaining boundaries.
 
+`Target.splash`, the screen an app opens on, measured 2026-12-31 on msc `d121aa77bd7` with
+`tooling/generator/tests/splash.py`: a picture 171 dp wide in the middle of the colour, and the colour
+alone, on an iOS 26.5 simulator (iPhone 11) and on Android 16 and 11 emulators. On Android 11 the status
+bar keeps the theme's grey above the colour. The iOS simulator shows the splash's colour stronger than
+the app does. Not run: a real phone, Android 12 to 15, an iPad, a phone held sideways.
+
 Windows desktop application, measured 2026-10-14 on msc v0.3.3 with Build
 Tools 2022: a `Target.windowsApp` manifest generates a Visual Studio solution
 whose MSBuild Debug and Release builds put the executable, `WebView2Loader.dll`
