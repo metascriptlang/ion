@@ -113,6 +113,36 @@ replaced = png(1024, 1024, extra=chunk(b"abCd", b""))
 generate("icon-replaced", icon_manifest("app.png"), with_icon, 0)
 assert ios_image.read_bytes() == replaced == (android_images / "app_icon.png").read_bytes(), "a replaced icon stayed old"
 
+
+
+def splash_manifest(image, width, constructor="mobileApp"):
+    path = icon_source / "project.ms"
+    path.write_text(f"""import {{ Project, Target }} from "{(repo / 'tooling/generator/description').as_posix()}";
+import {{ bundlePrefix }} from "{(repo / 'tooling/generator/plugins').as_posix()}";
+export const project: Project = {{ name: "Splash", plugins: [bundlePrefix("dev.ion")], targets: [{{
+	...Target.{constructor}("Splash", "main.ms"), splash: {{ backgroundColor: "#0C0705", image: "{image}", imageWidth: {width} }},
+}}] }};
+""")
+    return path
+
+
+for name, arguments, message in (
+        ("splash-missing", ("gone.png", 100), "splash.image of 'Splash' does not exist: gone.png"),
+        ("splash-text", ("text.png", 100), "splash.image of 'Splash' is not a PNG: text.png"),
+        ("splash-cut", ("wide.png", 172), "splash.imageWidth of 'Splash' is 172, and Android 12 cuts a splash picture to a circle of "
+                                          "192dp: the corners of wide.png fit up to 171")):
+    refused_output = results / name
+    generate(name, splash_manifest(*arguments), refused_output, 1)
+    assert message in (results / (name + ".log")).read_text(), (results / (name + ".log")).read_text()
+    assert not refused_output.exists(), "a refused splash created output"
+generate("splash-ios-wide", splash_manifest("wide.png", 300, "iosApp"), results / "splash ios wide", 0)
+with_splash = results / "with splash"
+generate("splash", splash_manifest("wide.png", 171), with_splash, 0)
+for copy in ("Splash-Assets.xcassets/Splash.imageset/Splash.png", "app/src/main/res/drawable-nodpi/splash_image.png"):
+    assert (with_splash / copy).read_bytes() == icon_images["wide.png"]
+assert 'android:height="85.500dp"' in (with_splash / "app/src/main/res/drawable/splash.xml").read_text()
+assert 'constant="85.500"' in (with_splash / "Splash-Splash.storyboard").read_text()
+
 android = results / "android nested" / "output with spaces"
 generate("android", repo / "examples/generatorAndroid/project.ms", android, 0)
 default = repo / "examples/generator/out/xcode"
@@ -122,5 +152,5 @@ assert tree(default) == original, "default manifest and output differ from the e
 shutil.rmtree(default)
 assert evaluators() == leftover, "an evaluator directory was left behind"
 print("PASS: generator fresh-process determinism, relative and absolute native paths, "
-      "foreign directory preserved, regeneration in place, invalid-manifest isolation, missing Swift source refused, nested Android output with spaces, default manifest and output, no evaluator left behind, app icon copied, kept, replaced, dropped and refused by name (17 invocations)")
+      "foreign directory preserved, regeneration in place, invalid-manifest isolation, missing Swift source refused, nested Android output with spaces, default manifest and output, no evaluator left behind, app icon copied, kept, replaced, dropped and refused by name, splash copied and refused by name (22 invocations)")
 print(f"generator logs={results}")

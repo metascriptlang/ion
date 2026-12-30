@@ -4,6 +4,7 @@ import { resolve } from "../resolve";
 import { gradleProject, GeneratedFile, nativeLibrary } from "../gradle";
 import { xcodeProject } from "../xcode";
 import { render as renderProjects } from "../generate";
+import { androidSplash, iosSplash } from "../splash";
 import { exit } from "std/process";
 
 let passed = 0;
@@ -588,4 +589,56 @@ function appIcon(): void {
 	}
 }
 appIcon();
+function splashScreen(): void {
+	const opened = (target: Target, backgroundColor: string, image: string, imageWidth: int32): Target => ({ ...target, splash: { backgroundColor, image, imageWidth } });
+	const mobile = Target.mobileApp("Game", "main.ms");
+	const describe = (target: Target): Project => ({ name: "Game", targets: [target], plugins: [bundlePrefix("dev.ion")] });
+	const rendered = (target: Target): Vec<GeneratedFile> => {
+		const graph = resolve(describe(target));
+		const files: Result<Vec<GeneratedFile>, string> = graph.ok ? renderProjects(graph.value, "/source", "/msc", "tooling/generator") : Result.err(graph.error);
+		if (files.ok) return files.value;
+		check(false, "a target with a splash renders: " + files.error);
+		return [];
+	};
+	const project = "Game.xcodeproj/project.pbxproj";
+	const manifest = "app/src/main/AndroidManifest.xml";
+	const game = opened(mobile, "#0C0705", "logo.png", 144);
+	const files = rendered(game);
+	check(file(files, project).includes("lastKnownFileType = file.storyboard; path = \"Game-Splash.storyboard\"") && file(files, project).includes("path = \"Game-Assets.xcassets\""), "Xcode compiles the launch storyboard and its picture");
+	check(!file(files, project).includes("UILaunchScreen_Generation") && file(files, "Game-Info.plist").includes("<key>UILaunchStoryboardName</key>\n\t<string>Game-Splash</string>"), "the storyboard replaces the generated launch screen");
+	check(file(files, project).split("\"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]\" = YES;").length == 3, "a simulator shows the storyboard of a signed app only");
+	check(file(files, manifest).includes("android:theme=\"@style/SplashTheme\""), "the Android application opens in the splash theme");
+	const plain = rendered(mobile);
+	check(file(plain, project).includes("UILaunchScreen_Generation = YES") && !file(plain, project).includes("storyboard") && !file(plain, project).includes("iphonesimulator*") && file(plain, manifest).includes("android:theme=\"@android:style/Theme.Material.Light.NoActionBar\""), "a target without a splash opens as before");
+
+	const res = "app/src/main/res/";
+	const android = androidSplash(game, 36);
+	check(file(android, res + "drawable/splash.xml").includes("android:width=\"144dp\" android:height=\"36.000dp\""), "Android 11 and older draw the picture at its width");
+	const icon = file(android, res + "drawable-v31/splash_icon.xml");
+	check(icon.includes("android:insetLeft=\"25.000%\" android:insetRight=\"25.000%\"") && icon.includes("android:insetTop=\"43.750%\" android:insetBottom=\"43.750%\""), "Android 12 draws the picture at its width on the 288dp canvas");
+	const bare = androidSplash(opened(mobile, "#000", "", 0), 0);
+	check(bare.length == 3 && file(bare, res + "values-v31/theme.xml").includes("AnimatedIcon\">@android:color/transparent<") && file(bare, res + "values/theme.xml").includes("@color/splash_background"), "a splash without a picture is the colour alone");
+
+	const storyboard = file(iosSplash(game, 36), "Game-Splash.storyboard");
+	check(storyboard.includes("firstAttribute=\"width\" constant=\"144\"") && storyboard.includes("firstAttribute=\"height\" constant=\"36.000\""), "iOS draws the picture at its width");
+	const colored = (color: string): string => file(iosSplash(opened(mobile, color, "", 0), 0), "Game-Splash.storyboard");
+	check(colored("#F00").includes("red=\"1\" green=\"0\" blue=\"0\" alpha=\"1\"") && colored("#33ff00").includes("red=\"0.2\" green=\"1\" blue=\"0\"") && !colored("#F00").includes("imageView"), "iOS takes both ways to write the colour");
+
+	const refuse = (target: Target, message: string): void => {
+		const refused = resolve(describe(target));
+		check(!refused.ok && refused.error == message, message + (refused.ok ? "" : " (got: " + refused.error + ")"));
+	};
+	refuse(opened(mobile, "", "logo.png", 100), "splash of 'Game' needs a backgroundColor");
+	refuse(opened(mobile, "", "", 50), "splash of 'Game' needs a backgroundColor");
+	refuse(opened(Target.app("Game", "main.ms"), "#000", "", 0), "splash of 'Game' applies to iOS and Android targets only");
+	refuse(opened(Target.windowsApp("Game", "main.ms"), "#000", "", 0), "splash of 'Game' applies to iOS and Android targets only");
+	refuse(opened(mobile, "#000", "../logo.png", 100), "splash.image of 'Game' must be a relative path inside the source directory: ../logo.png");
+	refuse({ ...mobile, splash: { backgroundColor: "#000", image: "logo.png" } }, "splash.image of 'Game' needs a positive imageWidth, got 0");
+	refuse(opened(mobile, "#000", "", 100), "splash.imageWidth of 'Game' needs an image");
+	check(resolve(describe({ ...mobile, splash: { backgroundColor: "#000" } })).ok, "a colour alone is a splash");
+	for (const color of ["black", "#80000000", "#8000", "#GGGGGG"]) {
+		refuse(opened(mobile, color, "", 0), "splash.backgroundColor of 'Game' must be #RGB or #RRGGBB, got '" + color + "'");
+	}
+}
+splashScreen();
 console.log("android: " + passed.toString() + " assertions passed");
