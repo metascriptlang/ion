@@ -10,6 +10,7 @@ static void unreached(const char *name) {
 void msStringFromCStr(void) { unreached("msStringFromCStr"); }
 void msNextTimerDelayMs(void) { unreached("msNextTimerDelayMs"); }
 void msGetDispatcher(void) { unreached("msGetDispatcher"); }
+void msTimeMonotonic(void) { unreached("msTimeMonotonic"); }
 void msAdjustTimeout(void) { unreached("msAdjustTimeout"); }
 void msGetDispatcherSelectorFd(void) { unreached("msGetDispatcherSelectorFd"); }
 

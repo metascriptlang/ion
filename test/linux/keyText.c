@@ -204,6 +204,28 @@ int main(void) {
         check(strcmp(s_seq, "*?~?*e[\xc3\xa9]~e") == 0, "dead acute and e are imeHandled, press and release, and \xc3\xa9 follows e's press as one text record");
         if (!ibus) check(s_preedits >= 1, "dead acute shows a preedit");
     }
+
+    // Text input off drops the accent in progress and takes both keys past the input method; on again is as before.
+    char composed[sizeof s_seq];
+    strcpy(composed, s_seq);
+    KeyCode e = XKeysymToKeycode(dpy, XK_e);
+    tap(dpy, dead);
+    ionWindowSetTextInput(id, 0);
+    pump(300);
+    reset();
+    tap(dpy, e);
+    tap(dpy, dead);
+    tap(dpy, e);
+    pump(300);
+    printf("text input off (%s): %s; preedits %d\n", im, s_seq, s_preedits);
+    check(strcmp(s_seq, "+e-e+?-?+e-e") == 0 && strcmp(s_keyTexts, "ee") == 0 && s_preedits == 0, "text input off: e, dead acute and e are keys with their own text");
+    ionWindowSetTextInput(id, 1);
+    reset();
+    tap(dpy, dead);
+    tap(dpy, e);
+    pump(300);
+    printf("text input on again (%s): %s\n", im, s_seq);
+    check(strcmp(s_seq, composed) == 0, "text input on again: dead acute and e give what they gave before");
     printf("%s, %d failure(s)\n", s_failures ? "RED" : "GREEN", s_failures);
     return s_failures ? 1 : 0;
 }
