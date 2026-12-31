@@ -82,6 +82,8 @@ int ionPollEvent(void) {
     if (got) return got;
     if (ionLinuxAllWindowsClosed()) return 1;
 
+    // A callback of the pump above may have asked for a frame.
+    ionLinuxFrameSync();
     if (!s_mscDue && !g_atomic_int_get(&s_wakePending)) g_main_context_iteration(NULL, TRUE);
     got = drain();
     if (got) return got;
