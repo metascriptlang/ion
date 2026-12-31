@@ -34,7 +34,7 @@ export {
 	windowFrame, WindowFrame, setResizeIncrements, setBackgroundColor, NoBackgroundColor,
 	requestUserAttention, AttentionNone, AttentionInformational, AttentionCritical, beep,
 	fileOpen, onWindowEvent, preventClose,
-	windowRoot, windowDevice, windowContentXid, commit, focusContent, setImeRect, setCursor, createCursor, setImageCursor, ImageCursor,
+	windowRoot, windowDevice, windowContentXid, commit, focusContent, setImeRect, setTextInput, setCursor, createCursor, setImageCursor, ImageCursor,
 	setFramePolicy, setFrameWhenInactive, requestFrame, FrameOnDemand, FrameContinuous,
 	CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV, CursorGrab, CursorGrabbing, CursorNotAllowed, Window, WindowOptions,
 	setOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,

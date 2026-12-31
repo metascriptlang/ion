@@ -105,7 +105,8 @@ void ionLinuxUpdateContentFocus(IonLinuxWindowState *st) {
     int has = contentHasKeyboard(st);
     if (has == st->contentFocused) return;
     st->contentFocused = has;
-    if (has) gtk_im_context_focus_in(st->im); else gtk_im_context_focus_out(st->im);
+    if (!has) gtk_im_context_focus_out(st->im);
+    else if (!st->textInputOff) gtk_im_context_focus_in(st->im);
     IonInputRecord r;
     memset(&r, 0, sizeof r);
     r.type = ION_INPUT_FOCUS;
@@ -413,6 +414,7 @@ static int filterKey(IonLinuxWindowState *st, GdkEvent *ev) {
     if (!s_filterCommit) s_filterCommit = g_string_new(NULL);
     g_string_truncate(s_filterCommit, 0);
     s_filterPreedit = 0;
+    if (st->textInputOff) return 0;
     s_filterWindow = st;
     int filtered = gtk_im_context_filter_keypress(st->im, ev);
     s_filterWindow = NULL;
@@ -696,7 +698,7 @@ static void onCommit(GtkIMContext *im, gchar *str, gpointer data) {
     textRecord(st, str, &r);
     QueuedRecord *q = oldestHeld(st);
     if (!q) {
-        emit(st, &r);
+        if (!st->textInputOff) emit(st, &r);
     } else if (!st->imComposing && q->own[0] && strcmp(str, q->own) == 0) {
         answer(q, &q->passed);
     } else {
@@ -808,6 +810,27 @@ void ionLinuxDetachInput(IonLinuxWindowState *st) {
     g_queue_clear_full(&st->keyQueue, (GDestroyNotify)freeQueued);
     for (size_t i = 0; i < G_N_ELEMENTS(st->imAwaited); i++)
         if (st->imAwaited[i]) gdk_event_unref(st->imAwaited[i]);
+}
+
+// Some input methods commit what they compose when they are reset; onCommit lets that go.
+void ionWindowSetTextInput(IonWindowId id, int on) {
+    IonLinuxWindowState *st = ionLinuxWindowState(id);
+    if (!st || st->textInputOff == !on) return;
+    st->textInputOff = !on;
+    if (on) {
+        if (st->contentFocused) gtk_im_context_focus_in(st->im);
+        return;
+    }
+    gtk_im_context_reset(st->im);
+    gtk_im_context_focus_out(st->im);
+    if (!st->imComposing) return;
+    st->imComposing = 0;
+    IonInputRecord r;
+    memset(&r, 0, sizeof r);
+    r.type = ION_INPUT_PREEDIT;
+    r.window = id;
+    r.text = "";
+    emit(st, &r);
 }
 
 void ionWindowSetOptionAsAlt(IonWindowId id, int sides) {

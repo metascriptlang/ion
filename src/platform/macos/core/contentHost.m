@@ -351,6 +351,7 @@ static void installPointerMonitor(void) {
 @property (nonatomic) int optionAsAlt;
 @property (nonatomic) int editCommands;
 @property (nonatomic) NSRect imeRectPx;
+@property (nonatomic) BOOL textInputOff;
 @property (nonatomic, copy) NSString *marked;
 @property (nonatomic) NSMutableArray<NSString *> *commits;
 @property (nonatomic) NSMutableSet<NSNumber *> *imeKeys;  // keyCodes whose press the input method took
@@ -449,7 +450,10 @@ static void installPointerMonitor(void) {
     NSEvent *translated = [self translated:event];
     BOOL wasMarked = self.hasMarkedText;
     self.commits = [NSMutableArray array];
-    [self interpretKeyEvents:@[translated]];
+    if (!self.textInputOff) [self interpretKeyEvents:@[translated]];
+    else if (isTypedText(translated.characters)
+             && !(translated.modifierFlags & (NSEventModifierFlagControl | NSEventModifierFlagCommand)))
+        [self.commits addObject:translated.characters];
     NSArray<NSString *> *commits = self.commits;
     self.commits = nil;
 
@@ -653,6 +657,14 @@ void ionContentHostSetImageCursor(NSView *host, NSCursor *cursor) {
 
 void ionContentHostSetImeRect(NSView *host, int x, int y, int w, int h) {
     ((IonContentHost *)host).imeRectPx = NSMakeRect(x, y, w, h);
+}
+
+void ionContentHostSetTextInput(NSView *host, BOOL on) {
+    IonContentHost *h = (IonContentHost *)host;
+    h.textInputOff = !on;
+    if (on || !h.hasMarkedText) return;
+    [h.inputContext discardMarkedText];
+    [h unmarkText];
 }
 
 void ionContentHostSetOptionAsAlt(NSView *host, int sides) {

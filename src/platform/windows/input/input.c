@@ -601,6 +601,24 @@ void ionWindowSetImeRect(IonWindowId id, int x, int y, int width, int height) {
     if (GetFocus() == w->hwnd) imeReposition(w);
 }
 
+// SDL_windowskeyboard.c IME_Disable, IME_Enable: the window alone loses its input context, not its webviews.
+void ionWindowSetTextInput(IonWindowId id, int on) {
+    IonWinWindow *w = ionWinWindow(id);
+    if (w == NULL) return;
+    if (on) {
+        ImmAssociateContextEx(w->hwnd, NULL, IACE_DEFAULT);
+        if (GetFocus() == w->hwnd) imeReposition(w);
+        return;
+    }
+    HIMC himc = ImmGetContext(w->hwnd);
+    if (himc != NULL) {
+        ImmNotifyIME(himc, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+        ImmReleaseContext(w->hwnd, himc);
+    }
+    ImmAssociateContextEx(w->hwnd, NULL, 0);
+    if (w->preeditActive) { pushText(ION_INPUT_PREEDIT, id, "", 0); w->preeditActive = 0; }
+}
+
 void ionWindowSetOptionAsAlt(IonWindowId id, int sides) {
     (void)id; (void)sides;
 }

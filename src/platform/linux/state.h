@@ -30,6 +30,7 @@ typedef struct {
     int           titleBarOverlay;
     int           wantAbove;       // ionSetWindowAlwaysOnTop, applied once the surface is mapped
     int           contentFocused;  // last focus record pushed
+    int           textInputOff;
     int           clientW, clientH;
     int           wantW, wantH;    // requested client size, until the decorations around it are measured
     int           normalW, normalH;

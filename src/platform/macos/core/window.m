@@ -258,6 +258,11 @@ void ionWindowSetImeRect(IonWindowId winId, int x, int y, int w, int h) {
     if (st && st->host) ionContentHostSetImeRect(st->host, x, y, w, h);
 }
 
+void ionWindowSetTextInput(IonWindowId winId, int on) {
+    IonMacWindowState *st = ionMacWindowState(winId);
+    if (st && st->host) ionContentHostSetTextInput(st->host, on != 0);
+}
+
 void ionWindowSetCursor(IonWindowId winId, int cursor) {
     IonMacWindowState *st = ionMacWindowState(winId);
     if (st && st->host) ionContentHostSetCursor(st->host, cursor);

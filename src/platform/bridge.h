@@ -127,6 +127,10 @@ void        ionWindowFocusContent(IonWindowId id);
 // moves.
 void        ionWindowSetImeRect(IonWindowId id, int x, int y, int w, int h);
 
+// Off, the content's keys go past the input method: a press is a key record with its layout's text and starts
+// no composition, and one in progress is dropped. A webview keeps its own. On by default.
+void        ionWindowSetTextInput(IonWindowId id, int on);
+
 // Pointer shape over the content (a webview sets its own while the app
 // forwards pointer events to it).
 #define ION_CURSOR_ARROW    0

@@ -18,7 +18,7 @@ import {
     ionWindowPixelWidth, ionWindowPixelHeight,
     ionFileOpenWindow,
     ionWindowDevice, ionWindowRoot, ionWindowContentXid, ionWindowCommit,
-    ionWindowFocusContent, ionWindowSetImeRect, ionWindowSetCursor, ionCursorCreate, ionWindowSetImageCursor, ionWindowSetOptionAsAlt,
+    ionWindowFocusContent, ionWindowSetImeRect, ionWindowSetTextInput, ionWindowSetCursor, ionCursorCreate, ionWindowSetImageCursor, ionWindowSetOptionAsAlt,
     ionWindowSetFramePolicy, ionWindowSetFrameWhenInactive, ionWindowRequestFrame,
     ionWindowFrameRead, ionWindowFrameX, ionWindowFrameY, ionWindowFrameWidth, ionWindowFrameHeight,
     ionWindowFrameMaximized, ionWindowRestoreFrame, ionWindowSetResizeIncrements, ionWindowSetBackgroundColor,
@@ -298,6 +298,7 @@ export function windowContentXid(win: Window): int64 { return ionWindowContentXi
 export function commit(win: Window): void { ionWindowCommit(win.id); }
 export function focusContent(win: Window): void { ionWindowFocusContent(win.id); }
 export function setImeRect(win: Window, x: int32, y: int32, w: int32, h: int32): void { ionWindowSetImeRect(win.id, x, y, w, h); }
+export function setTextInput(win: Window, on: boolean): void { ionWindowSetTextInput(win.id, on ? 1 as int32 : 0 as int32); }
 export function setCursor(win: Window, cursor: int32): void { ionWindowSetCursor(win.id, cursor); }
 
 // A cursor made by createCursor; it lives until the process exits.

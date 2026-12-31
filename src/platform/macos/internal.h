@@ -52,6 +52,7 @@ void       ionContentHostDestroy(NSView *host);
 void       ionContentHostSetCursor(NSView *host, int cursor);
 void       ionContentHostSetImageCursor(NSView *host, NSCursor *cursor);
 void       ionContentHostSetImeRect(NSView *host, int x, int y, int w, int h);
+void       ionContentHostSetTextInput(NSView *host, BOOL on);
 void       ionContentHostSetOptionAsAlt(NSView *host, int sides);
 void       ionContentHostSetEditCommands(NSView *host, int roles);
 
