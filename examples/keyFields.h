@@ -14,6 +14,8 @@ void kfUnloadLayouts(void);
 // thread keyboard state; TranslateMessage makes the WM_CHAR or WM_SYSCHAR from that state and the
 // layout. altGr holds Ctrl and right Alt. Returns how many character messages it dispatched.
 int kfKey(int vk, int ctrl, int shift, int alt, int altGr);
+// 1 while an input method serves the window.
+int kfHasInputContext(void);
 void kfClose(void);
 
 #ifdef __cplusplus

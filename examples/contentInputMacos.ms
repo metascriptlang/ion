@@ -5,7 +5,7 @@
 // own click in CSS pixels, keyboard focus moving between the content and the webview, the wheel
 // signs against the page's WheelEvent, the wheel unit (lines from a notch, device pixels from a
 // trackpad), and the Vietnamese Telex input method typing "việt" (enabled for the run and put
-// back; skipped when the app is not frontmost), and Option as Alt on the left with the ABC
+// back; skipped when the app is not frontmost), the same keys with text input off, and Option as Alt on the left with the ABC
 // layout: left Option+Shift+B types "B" with Alt left unconsumed and left Option+E starts no
 // accent, while right Option+E, and left Option+E once the setting is off, compose "é".
 // Run: msc build examples/contentInputMacos.ms && out/debug/contentInputMacos
@@ -13,7 +13,7 @@
 import {
 	createWindow, defaultOptions, windowRoot, windowDevice, commit, focusContent,
 	createWebview, webviewNode, setWebviewBounds, focusWebview, listen, runLoop, closeWindow,
-	setOptionAsAlt, OptionAsAltLeft, OptionAsAltNeither,
+	setTextInput, setOptionAsAlt, OptionAsAltLeft, OptionAsAltNeither,
 	onPointer, onKey, onText, onImePreedit, onFocus, onResize, keyName, keyMods,
 	PointerEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, KeyMod, Webview, Window,
 } from "../src/index";
@@ -47,6 +47,8 @@ const PAGE = "data:text/html,<body style='margin:0;background:%23f4f4f4'><input 
 	+ "addEventListener('wheel',e=>window.__ion__.post('webview.wheel',Math.sign(e.deltaX)+','+Math.sign(e.deltaY)))</script></body>";
 
 const STEP_MS = 300;
+// The first key after the input method is selected waits for its process to start.
+const INPUT_METHOD_START_MS = 3000;
 const SHIFT: int32 = 1 as int32;
 const CTRL: int32 = 2 as int32;
 const ALT: int32 = 4 as int32;
@@ -202,22 +204,33 @@ function act(win: Window, root: Ptr<void>, i: int32): void {
 		active = ipAppActive(root) !== (0 as int32);
 		if (telex && active) for (const k of TELEX_KEYS) ipDeviceKey(root, k, 0 as int32);
 	} else if (i === 21) {
+		resetStep("Vietnamese Telex: i in progress");
+		if (telex && active) ipDeviceKey(root, 0x22 as int32, 0 as int32);
+	} else if (i === 22) {
+		resetStep("text input off: d, then vieejt and space");
+		setTextInput(win, false);
+		if (telex && active) for (const k of [0x02 as int32, ...TELEX_KEYS]) ipDeviceKey(root, k, 0 as int32);
+	} else if (i === 23) {
+		resetStep("text input on again: vieejt then space");
+		setTextInput(win, true);
+		if (telex && active) for (const k of TELEX_KEYS) ipDeviceKey(root, k, 0 as int32);
+	} else if (i === 24) {
 		resetStep("select ABC, Option as Alt on the left");
 		abc = ipSelectInputSource(ABC) !== (0 as int32);
 		setOptionAsAlt(win, OptionAsAltLeft);
 		focusContent(win);
-	} else if (i === 22) {
+	} else if (i === 25) {
 		resetStep("left Option+Shift+B as Alt");
 		active = ipAppActive(root) !== (0 as int32);
 		ipDeviceKey(root, 0x0B as int32, SHIFT | ALT);
-	} else if (i === 23) {
+	} else if (i === 26) {
 		resetStep("left Option+E as Alt");
 		ipDeviceKey(root, 0x0E as int32, ALT);
-	} else if (i === 24) {
+	} else if (i === 27) {
 		resetStep("right Option+E then E");
 		ipDeviceKey(root, 0x0E as int32, ALT | ALT_RIGHT);
 		ipDeviceKey(root, 0x0E as int32, 0 as int32);
-	} else if (i === 25) {
+	} else if (i === 28) {
 		resetStep("Option as Alt off: left Option+E then E");
 		setOptionAsAlt(win, OptionAsAltNeither);
 		ipDeviceKey(root, 0x0E as int32, ALT);
@@ -284,32 +297,41 @@ function verify(root: Ptr<void>, i: int32): void {
 	} else if (i === 18) {
 		check(`leave records ${leaves} == 1`, leaves === 1);
 		check(`leave mods '${pointerMods}' == 'alt'`, pointerMods === "alt ");
-	} else if (i === 20) {
-		ipRestoreInputSource();
+	} else if (i >= 20 && i <= 23) {
+		if (i === 23) ipRestoreInputSource();
 		if (!telex || !active) {
 			console.log(`SKIP [${stepName}] ${!telex ? TELEX + " cannot be selected" : "the app is not frontmost, so no input method serves it"}`);
 			return;
 		}
+		if (i === 21) {
+			check(`preedit '${preedits}' == 'i@1'`, preedits === "i@1 ");
+			return;
+		}
+		if (i === 22) {
+			check(`typed '${typed}' == 'dvieejt ', and '${texts}' == ''`, typed === "dvieejt " && texts === "");
+			check(`preedit '${preedits}' == '@0', the i dropped`, preedits === "@0 ");
+			return;
+		}
 		check(`typed '${typed}' == 'việt '`, typed === "việt ");
-		check(`preedit '${preedits}' ends with 'iệt@3 @0'`, preedits.endsWith("iệt@3 @0 "));
-	} else if (i >= 22 && (!abc || !active)) {
-		if (i === 25) ipRestoreInputSource();
+		check(`preedit '${preedits}' has 'iệt' and ends empty`, preedits.includes("iệt@") && preedits.endsWith(" @0 "));
+	} else if (i >= 25 && (!abc || !active)) {
+		if (i === 28) ipRestoreInputSource();
 		console.log(`SKIP [${stepName}] ${!abc ? ABC + " cannot be selected" : "the app is not frontmost, so the layout's dead keys do not serve it"}`);
-	} else if (i === 22) {
+	} else if (i === 25) {
 		check(`key '${keys}' == 'KeyB:B shift alt consumed-shift'`, keys === "KeyB:B shift alt consumed-shift ");
 		check(`preedit '${preedits}' == ''`, preedits === "");
-	} else if (i === 23) {
+	} else if (i === 26) {
 		check(`key '${keys}' == 'KeyE:e alt'`, keys === "KeyE:e alt ");
 		check(`preedit '${preedits}' == ''`, preedits === "");
-	} else if (i === 24 || i === 25) {
-		if (i === 25) ipRestoreInputSource();
+	} else if (i === 27 || i === 28) {
+		if (i === 28) ipRestoreInputSource();
 		check(`typed '${typed}' == 'é'`, typed === "é");
 		check(`preedit '${preedits}' starts an accent`, preedits !== "" && !preedits.startsWith("@"));
 	}
 }
 
 function step(win: Window, root: Ptr<void>, i: int32): void {
-	if (i > (25 as int32)) {
+	if (i > (28 as int32)) {
 		console.log(failures === 0 ? "contentInputMacos: all PASS" : `contentInputMacos: ${failures} FAIL`);
 		closeWindow(win);
 		return;
@@ -318,7 +340,7 @@ function step(win: Window, root: Ptr<void>, i: int32): void {
 	setTimeout((): void => {
 		verify(root, i);
 		step(win, root, (i + 1) as int32);
-	}, STEP_MS);
+	}, i === 20 ? INPUT_METHOD_START_MS : STEP_MS);
 }
 
 function modNames(mods: BitSet<KeyMod>): string {

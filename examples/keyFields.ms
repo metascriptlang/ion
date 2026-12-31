@@ -1,5 +1,5 @@
 import {
-	createWindow, defaultOptions, runLoop, onKey, KeyAction, KeyEvent,
+	createWindow, defaultOptions, runLoop, onKey, setTextInput, Window, KeyAction, KeyEvent,
 } from "../src/index";
 import { exit } from "std/process";
 
@@ -9,6 +9,7 @@ import { exit } from "std/process";
 extern function kfLayout(klid: cstring): int32;
 extern function kfKey(vk: int32, ctrl: int32, shift: int32, alt: int32, altGr: int32): int32;
 extern function kfUnloadLayouts(): void;
+extern function kfHasInputContext(): int32;
 extern function kfClose(): void;
 
 const STEP_MS = 100;
@@ -69,16 +70,31 @@ function same(what: string, got: string, want: string): void {
 	check(`${what} ${hex(got)} == ${hex(want)}`, got === want);
 }
 
-function step(i: int32): void {
-	if (i >= (cases.length as int32)) {
+function textInputOff(win: Window): void {
+	kfLayout(US);
+	check("an input context serves the window", kfHasInputContext() !== Z);
+	setTextInput(win, false);
+	check("text input off takes it away", kfHasInputContext() === Z);
+	seen.length = 0;
+	kfKey(0x44 as int32, Z, Z, Z, Z);
+	setTimeout((): void => {
+		check("text input off: d is a key with text d", seen.length === 2 && seen[0].text === "d" && !seen[0].imeHandled);
+		setTextInput(win, true);
+		check("text input on again gives it back", kfHasInputContext() !== Z);
 		console.log(failures === (0 as int32) ? "keyFields: all PASS" : `keyFields: ${failures} FAIL`);
 		kfClose();
+	}, STEP_MS);
+}
+
+function step(win: Window, i: int32): void {
+	if (i >= (cases.length as int32)) {
+		textInputOff(win);
 		return;
 	}
 	const k = cases[i];
 	if (kfLayout(k.layout) === Z) {
 		check(`${k.name}: layout ${k.layout} loads`, false);
-		step((i + 1) as int32);
+		step(win, (i + 1) as int32);
 		return;
 	}
 	seen.length = 0;
@@ -98,7 +114,7 @@ function step(i: int32): void {
 			same(`${k.name}: release chordText`, r.chordText, "");
 			same(`${k.name}: release allModsText`, r.allModsText, k.releaseAll);
 		}
-		step((i + 1) as int32);
+		step(win, (i + 1) as int32);
 	}, STEP_MS);
 }
 
@@ -109,7 +125,8 @@ function main(): int32 {
 		return 1;
 	}
 	onKey((e: KeyEvent): void => { seen.push(e); });
-	setTimeout((): void => step(0 as int32), STEP_MS);
+	const win: Window = created;
+	setTimeout((): void => step(win, 0 as int32), STEP_MS);
 	runLoop();
 	kfUnloadLayouts();
 	return failures === (0 as int32) ? 0 : 1;

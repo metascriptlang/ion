@@ -2,6 +2,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <imm.h>
 #include <string.h>
 
 HWND ionGetMainHwnd(void);
@@ -70,6 +71,13 @@ int kfKey(int vk, int ctrl, int shift, int alt, int altGr) {
     deliver(hwnd, sysKey ? WM_SYSKEYUP : WM_KEYUP, (WPARAM)vk, down | (LPARAM)0xC0000000, &chars);
     SetKeyboardState(saved);
     return chars;
+}
+
+int kfHasInputContext(void) {
+    HWND hwnd = ionGetMainHwnd();
+    HIMC himc = ImmGetContext(hwnd);
+    if (himc != NULL) ImmReleaseContext(hwnd, himc);
+    return himc != NULL;
 }
 
 void kfClose(void) { PostMessageW(ionGetMainHwnd(), WM_CLOSE, 0, 0); }
