@@ -62,6 +62,7 @@ static int         s_wakeTaken;
 static atomic_int  s_nudgePending;
 static CFRunLoopSourceRef _Atomic s_modalSource;
 static CFRunLoopTimerRef s_modalTimer;
+static int         s_polling;
 
 static atomic_int      s_mscReady;
 static int             s_mscTimed;
@@ -229,8 +230,20 @@ static void modalTimerFire(CFRunLoopTimerRef timer, void *info) {
     pumpInNestedLoop();
 }
 
+// AppKit also calls the program inside the wait (a scroll view that moves on its own display link), and a frame
+// asked for there starts the link before the loop sleeps, as tao redraws from the same observer (observer.rs).
+static void beforeWaiting(CFRunLoopObserverRef observer, CFRunLoopActivity activity, void *info) {
+    (void)observer;
+    (void)activity;
+    (void)info;
+    if (s_polling) ionMacFrameSync();
+}
+
 static void startModalWakers(void) {
     CFRunLoopRef main = CFRunLoopGetMain();
+    CFRunLoopObserverRef observer = CFRunLoopObserverCreate(NULL, kCFRunLoopBeforeWaiting, true, 0, beforeWaiting, NULL);
+    CFRunLoopAddObserver(main, observer, kCFRunLoopCommonModes);
+    CFRelease(observer);
     CFRunLoopSourceContext context = {0};
     context.perform = modalSourcePerform;
     CFRunLoopSourceRef source = CFRunLoopSourceCreate(NULL, 0, &context);
@@ -396,7 +409,6 @@ static int takeWake(void) {
 // AppKit's own loops run inside ionPollEvent's wait or SDL_PollEvent's dispatch, as the Win32
 // move/size loop runs inside DispatchMessageW (windows/webview/poll.c ionModalPump). Pump only
 // while ionPollEvent runs, since a handler that runs AppKit's loop is already inside MS.
-static int s_polling;
 static int s_inModalTurn;
 
 void ionMacModalPump(void) {
